@@ -23,4 +23,4 @@ Measured features, detected events and semantic guesses must be treated separate
 Audio is processed locally in your browser. If you use the optional AI report, only the derived analysis summary and your prompt are sent to the configured DeepSeek endpoint; the audio itself is not uploaded.
 
 ## GitHub Pages
-The included workflow publishes the static site automatically when changes are pushed to `main`. Enable GitHub Pages with **GitHub Actions** as the build/deployment source if it is not already enabled.
+The included workflow publishes the static site automatically when changes are pushed to `main`. One-time setup: open **Settings → Pages** and set **Build and deployment → Source** to **GitHub Actions**. The workflow then publishes automatically on every push to `main`.
