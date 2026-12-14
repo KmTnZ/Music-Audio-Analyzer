@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#090b12">
+  <meta name="description" content="Local-first audio feature extraction and AI-assisted electronic music analysis.">
+  <title>Music Audio Analyzer</title>
+  <link rel="stylesheet" href="./src/styles.css">
+  <script src="./src/app.js" defer></script>
+</head>
+<body>
+<header class="site-header">
+  <a class="brand" href="./" aria-label="Music Audio Analyzer home"><span class="brand-mark">♫</span><span><strong>Music Audio Analyzer</strong><small>Local audio intelligence workspace</small></span></a>
+  <div class="header-actions">
+    <button id="exportBtn" class="button">导出 JSON</button>
+    <button id="importBtn" class="button">导入 JSON</button>
+    <input id="jsonFile" type="file" accept="application/json,.json" hidden>
+  </div>
+</header>
+<main class="app-shell">
+  <div class="workspace">
+    <div class="main-column">
+      <section class="panel">
+        <div class="panel-heading"><div><p class="eyebrow">01 / SOURCE</p><h1>音频工作台</h1></div><span id="engineState" class="status-pill">等待音频</span></div>
+        <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="选择或拖入音频">
+          <div class="upload-icon">↑</div><strong>拖入音频文件，或点击选择</strong>
+          <p>MP3 · WAV · FLAC · M4A · OGG · AAC（取决于浏览器解码支持）</p>
+          <button id="chooseBtn" class="button button-primary" type="button">选择音频</button>
+          <input id="audioFile" type="file" accept="audio/*" hidden>
+        </div>
+        <div class="file-meta"><strong id="fileName">尚未载入音频</strong><span id="fileDuration"></span><span id="fileSize"></span></div>
+        <audio id="audio" preload="metadata"></audio>
+        <div class="player">
+          <button id="playBtn" class="play-button" disabled aria-label="播放或暂停">▶</button>
+          <input id="seek" type="range" min="0" max="1000" value="0" disabled aria-label="播放进度">
+          <span id="clock" class="timecode">00:00 / 00:00</span>
+        </div>
+        <canvas id="wave" class="waveform" width="1200" height="180" aria-label="音频波形"></canvas>
+        <div class="section-heading"><div><p class="eyebrow">02 / MEASUREMENTS</p><h2>声学特征</h2></div><button id="analyzeBtn" class="button button-primary" disabled>开始分析</button></div>
+        <div class="metrics-grid">
+          <article class="metric"><span>Tempo estimate</span><strong id="tempo">—</strong><small>BPM</small></article>
+          <article class="metric"><span>Duration</span><strong id="durationMetric">—</strong><small>seconds</small></article>
+          <article class="metric"><span>平均 RMS</span><strong id="rms">—</strong><small>normalized</small></article>
+          <article class="metric"><span>动态范围</span><strong id="dyn">—</strong><small>dB</small></article>
+        </div>
+        <div class="chart-section"><div class="section-heading compact"><h2>能量与频段变化</h2><span class="subtle">基于原始混音</span></div><canvas id="energy" class="chart" width="1200" height="220"></canvas><div class="legend"><span><i class="swatch purple"></i>RMS</span><span><i class="swatch teal"></i>低频</span><span><i class="swatch amber"></i>高频</span></div></div>
+        <div class="chart-section"><div class="section-heading compact"><h2>结构候选时间轴</h2><span class="subtle">启发式检测 · 可修订标签</span></div><div id="timeline" class="timeline"><span class="empty-hint">分析音频后生成候选区间</span></div><div class="legend"><span><i class="swatch blue"></i>Intro / Outro</span><span><i class="swatch purple"></i>Build-up</span><span><i class="swatch red"></i>Drop / 高能量</span><span><i class="swatch teal"></i>Breakdown</span></div></div>
+        <div class="chart-section"><h2>检测事件与候选段落</h2><div id="events" class="event-list empty-hint">尚未分析</div></div>
+        <p id="generalStatus" class="status-line" role="status" aria-live="polite"></p>
+      </section>
+      <section class="panel">
+        <div class="panel-heading"><div><p class="eyebrow">03 / COMPARISON</p><h2>多曲比较</h2></div><span class="subtle">逐首分析后加入比较</span></div>
+        <div class="button-row"><button id="addTrackBtn" class="button" disabled>＋ 加入当前曲目</button><button id="compareBtn" class="button button-primary" disabled>生成共同风格画像</button></div>
+        <div id="tracklist" class="track-list empty-hint">暂无曲目</div>
+        <div id="compareReport" class="report-box">多曲比较结果将在这里显示</div>
+      </section>
+    </div>
+    <aside class="side-column">
+      <section class="panel">
+        <div class="panel-heading"><div><p class="eyebrow">04 / AI INTERPRETATION</p><h2>DeepSeek 综合分析</h2></div><span class="ai-mark">AI</span></div>
+        <div class="notice">音频特征在本地浏览器提取。只有结构化特征会发送给 DeepSeek，不会上传原始音频。API Key 仅保存在当前页面内存中，不写入导出文件。</div>
+        <div class="field"><label for="apiKey">DeepSeek API Key</label><input id="apiKey" type="password" placeholder="sk-..." autocomplete="off" spellcheck="false"></div>
+        <div class="field"><label for="model">模型</label><select id="model"><option value="deepseek-chat">deepseek-chat</option><option value="deepseek-reasoner">deepseek-reasoner</option></select></div>
+        <div class="field"><label for="focus">额外分析重点（可选）</label><textarea id="focus" rows="4" placeholder="例如：重点判断 Drop 起点、Drop 内部 switch，以及 bass 音色设计"></textarea></div>
+        <button id="aiBtn" class="button button-primary full-width" disabled>生成 AI 深度报告</button>
+        <p id="aiStatus" class="status-line" role="status" aria-live="polite"></p>
+        <h3 class="report-title">分析报告</h3><div id="aiReport" class="report-box">先载入并分析音频，再生成 AI 报告</div>
+      </section>
+      <section class="panel">
+        <p class="eyebrow">ABOUT THE ANALYSIS</p><h2>分析边界</h2>
+        <p class="body-copy">当前版本在浏览器本地提取分帧 RMS、频带能量、谱质心、谱通量近似值、起音密度与 BPM 粗估。</p>
+        <p class="body-copy">段落标签由能量变化推断。Fake Drop、Mid-drop Switch、具体 bass patch 与音色层次不能仅靠统计特征确证，必须结合听感或更专门的模型复核。</p>
+        <div class="button-row"><button id="downloadReportBtn" class="button">下载 TXT 报告</button><button id="clearBtn" class="button button-danger">清空当前音频</button></div>
+        <p class="subtle tiny">Local-first · No build step · No paid hosting required</p>
+      </section>
+    </aside>
+  </div>
+</main>
+</body>
+</html>
