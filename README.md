@@ -11,8 +11,8 @@ Open `index.html` in a modern browser. No build step or paid hosting is required
 ## Features
 - Local audio decoding and playback; audio files are not uploaded.
 - Waveform and low/mid/high energy visualization.
-- RMS, spectral centroid, spectral flux, onset candidates and rough BPM estimation.
-- Heuristic section candidates with confidence labels. These are suggestions, not ground-truth labels.
+- RMS, spectral centroid, spectral flux and onset candidates. Tempo estimation uses an onset-strength autocorrelation approach; the displayed confidence is a signal-strength indicator, not a guarantee of the true musical tempo.
+- Adaptive high-/low-energy regions and energy-transition candidates. These are acoustic observations, not confirmed song sections: a high-energy region is not automatically a Drop, and a low-energy region is not automatically a Breakdown.
 - Optional DeepSeek report generation. Enter your own API key; requests go directly from your browser to DeepSeek and may be blocked by browser CORS policy.
 - Export analysis data as JSON and a readable report as TXT.
 
@@ -24,3 +24,11 @@ Audio is processed locally in your browser. If you use the optional AI report, o
 
 ## GitHub Pages
 The included workflow publishes the static site automatically when changes are pushed to `main`. One-time setup: open **Settings → Pages** and set **Build and deployment → Source** to **GitHub Actions**. The workflow then publishes automatically on every push to `main`.
+
+
+## Algorithm references
+- [librosa onset strength](https://librosa.org/doc/latest/generated/librosa.onset.onset_strength.html) and [dynamic-programming beat tracking](https://librosa.org/doc/latest/generated/librosa.beat.beat_track.html): onset envelope, tempo autocorrelation and beat selection provide the reference model for rhythm analysis.
+- [Essentia.js](https://github.com/MTG/essentia.js): a WebAssembly-based browser audio-analysis toolkit with rhythm, spectral and machine-learning algorithms. It is a candidate for a future optional advanced engine; this build does not claim to run Essentia models yet.
+
+## Playback visualization
+The waveform, energy plot and section timeline share a synchronized vertical playhead. Clicking a chart seeks the audio to that time.
