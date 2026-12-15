@@ -45,6 +45,25 @@ function updatePlayheads(){
  document.querySelectorAll('.playhead-line,.timeline-playhead').forEach(line=>{line.style.left=(ratio*100)+'%'});
 }
 function fftMagnitudes(samples){const n=2048,re=new Float64Array(n),im=new Float64Array(n);for(let i=0;i<n;i++)re[i]=(samples[i]||0)*(.5-.5*Math.cos(2*Math.PI*i/(n-1)));let j=0;for(let i=1;i<n;i++){let bit=n>>1;for(;j&bit;bit>>=1)j^=bit;j^=bit;if(i<j){[re[i],re[j]]=[re[j],re[i]];[im[i],im[j]]=[im[j],im[i]]}}for(let len=2;len<=n;len<<=1){const ang=-2*Math.PI/len,wr0=Math.cos(ang),wi0=Math.sin(ang);for(let i=0;i<n;i+=len){let wr=1,wi=0;for(let k=0;k<len/2;k++){const a=i+k,b=a+len/2,tr=wr*re[b]-wi*im[b],ti=wr*im[b]+wi*re[b];re[b]=re[a]-tr;im[b]=im[a]-ti;re[a]+=tr;im[a]+=ti;const nw=wr*wr0-wi*wi0;wi=wr*wi0+wi*wr0;wr=nw}}}const m=new Float32Array(n/2);for(let i=0;i<m.length;i++)m[i]=Math.hypot(re[i],im[i]);return m}
+function estimateTempo(envelope,frameRate){
+ if(envelope.length<frameRate*4)return{bpm:0,confidence:0};
+ const mean=envelope.reduce((a,b)=>a+b,0)/envelope.length;
+ const x=envelope.map(v=>v-mean);
+ const minLag=Math.max(1,Math.floor(frameRate*60/200)),maxLag=Math.min(x.length-2,Math.ceil(frameRate*60/60));
+ let bestLag=0,best=-Infinity,second=-Infinity;
+ const scores=[];
+ for(let lag=minLag;lag<=maxLag;lag++){
+  let sum=0,a=0,b=0;
+  for(let i=lag;i<x.length;i++){sum+=x[i]*x[i-lag];a+=x[i]*x[i];b+=x[i-lag]*x[i-lag]}
+  const score=sum/Math.sqrt((a*b)||1);scores.push({lag,score});
+ }
+ for(const item of scores){const harmonic=scores.find(x=>Math.abs(x.lag-item.lag*2)<=1);const score=item.score+(harmonic?Math.max(0,harmonic.score)*.18:0);if(score>best){second=best;best=score;bestLag=item.lag}else if(score>second&&Math.abs(item.lag-bestLag)>2)second=score}
+ if(!bestLag||best<=0)return{bpm:0,confidence:0};
+ let bpm=60*frameRate/bestLag;
+ while(bpm<68&&bpm*2<=200)bpm*=2;
+ while(bpm>190)bpm/=2;
+ return{bpm:Math.round(bpm*10)/10,confidence:clamp(best,0,1),lag:bestLag,runnerUp:Math.max(0,second)};
+}
 async function analyze(buffer){
  const sr=buffer.sampleRate,dur=buffer.duration,ch=buffer.getChannelData(0),N=2048,hop=1024,total=Math.max(1,Math.floor((ch.length-N)/hop)),frames=[];let prev=null,peaks=[],rmsSum=0,rmsMin=1,rmsMax=0;
  const maxFrames=Math.min(total,12000),batch=80;
@@ -55,19 +74,33 @@ async function analyze(buffer){
   progress(8+start/maxFrames*66,'Extracting acoustic features',`Processing frame ${end.toLocaleString()} of ${maxFrames.toLocaleString()}`,'RMS · spectrum · frequency bands');await yieldUI();
  }
  progress(78,'Estimating tempo and events','Finding onset intervals and rhythmic repetition','Rhythm analysis');await yieldUI();
- const threshold=frames.map(f=>f.flux).sort((a,b)=>a-b)[Math.floor(frames.length*.78)]||0,onsets=[];for(let i=2;i<frames.length-2;i++)if(frames[i].flux>threshold*1.45&&frames[i].flux>frames[i-1].flux&&frames[i].flux>=frames[i+1].flux)onsets.push(frames[i].t);
- const intervals=[];for(let i=1;i<onsets.length;i++){const d=onsets[i]-onsets[i-1];if(d>.22&&d<1.2)intervals.push(d)}intervals.sort((a,b)=>a-b);let bpm=intervals.length?60/intervals[Math.floor(intervals.length/2)]:0;while(bpm&&bpm<70)bpm*=2;while(bpm>180)bpm/=2;
+ const fluxValues=frames.map(f=>f.flux),ordered=[...fluxValues].sort((a,b)=>a-b),median=ordered[Math.floor(ordered.length*.5)]||0,mad=[...fluxValues].map(v=>Math.abs(v-median)).sort((a,b)=>a-b)[Math.floor(ordered.length*.5)]||0;
+ const threshold=median+Math.max(2.2*mad,(ordered[Math.floor(ordered.length*.7)]||0)*.12),onsets=[];let lastOnset=-Infinity;
+ for(let i=2;i<frames.length-2;i++){const v=frames[i].flux;if(v>threshold&&v>frames[i-1].flux&&v>=frames[i+1].flux&&frames[i].t-lastOnset>=.10){onsets.push(frames[i].t);lastOnset=frames[i].t}}
+ const tempoResult=estimateTempo(fluxValues,sr/hop),bpm=tempoResult.bpm;
  progress(88,'Building arrangement candidates','Grouping energy changes into possible sections','Structure estimation');await yieldUI();
- const win=Math.max(1,Math.floor(frames.length/90)),segments=[];for(let i=0;i<frames.length;i+=win){const slice=frames.slice(i,i+win);segments.push({t:slice[0].t,rms:slice.reduce((a,x)=>a+x.rms,0)/slice.length,low:slice.reduce((a,x)=>a+x.low,0)/slice.length,high:slice.reduce((a,x)=>a+x.high,0)/slice.length})}
- const smooth=segments.map((x,i)=>segments.slice(Math.max(0,i-2),Math.min(segments.length,i+3)).reduce((a,y)=>a+y.rms,0)/segments.slice(Math.max(0,i-2),Math.min(segments.length,i+3)).length);
- const sorted=[...smooth].sort((a,b)=>a-b),q25=sorted[Math.floor(sorted.length*.25)]||0,q75=sorted[Math.floor(sorted.length*.75)]||0,mid=dur*.5;
- const candidates=[{label:'Intro candidate',start:0,end:dur*.12,confidence:.42,type:'intro'},{label:'Build-up candidate',start:dur*.12,end:dur*.28,confidence:.35,type:'build'},{label:'Drop / high-energy candidate',start:dur*.28,end:dur*.52,confidence:.4,type:'drop'},{label:'Breakdown candidate',start:dur*.52,end:dur*.72,confidence:.34,type:'break'},{label:'Outro candidate',start:dur*.88,end:dur,confidence:.4,type:'outro'}];
- if(q75>q25){const peak=smooth.indexOf(Math.max(...smooth)),t=segments[peak]?.t||mid;candidates[2].start=Math.max(0,t-dur*.08);candidates[2].end=Math.min(dur,t+dur*.16);candidates[2].confidence=.48}
+ const win=Math.max(1,Math.floor(frames.length/240)),segments=[];
+ for(let i=0;i<frames.length;i+=win){const slice=frames.slice(i,i+win);segments.push({t:slice[0].t,rms:slice.reduce((a,x)=>a+x.rms,0)/slice.length,low:slice.reduce((a,x)=>a+x.low,0)/slice.length,high:slice.reduce((a,x)=>a+x.high,0)/slice.length,flux:slice.reduce((a,x)=>a+x.flux,0)/slice.length})}
+ const smooth=segments.map((x,i)=>{const part=segments.slice(Math.max(0,i-2),Math.min(segments.length,i+3));return part.reduce((a,y)=>a+y.rms,0)/part.length});
+ const sorted=[...smooth].sort((a,b)=>a-b),q25=sorted[Math.floor(sorted.length*.25)]||0,q50=sorted[Math.floor(sorted.length*.5)]||0,q75=sorted[Math.floor(sorted.length*.75)]||0,q90=sorted[Math.floor(sorted.length*.9)]||0,spread=Math.max(1e-8,q90-q25),stepSeconds=win*hop/sr,candidates=[];
+ function addRuns(predicate,type,label,kind){
+  let i=0;while(i<smooth.length){if(!predicate(smooth[i])){i++;continue}const begin=i;while(i+1<smooth.length&&predicate(smooth[i+1]))i++;const finish=i+1;
+   if(finish-begin>=2){const avg=smooth.slice(begin,finish).reduce((a,v)=>a+v,0)/(finish-begin),contrast=kind==='high'?(avg-q50)/spread:(q50-avg)/spread;let name=label;if(begin*stepSeconds<dur*.1&&kind==='low')name='Intro / low-energy opening candidate';else if((dur-(finish*stepSeconds))<dur*.1&&kind==='low')name='Outro / low-energy ending candidate';
+    candidates.push({label:name,start:segments[begin].t,end:Math.min(dur,segments[finish-1].t+stepSeconds),confidence:clamp(.35+contrast*.45,.25,.85),type});
+   }i++;
+  }
+ }
+ addRuns(v=>v>=q75,'drop','High-energy / possible drop','high');
+ addRuns(v=>v<=q25,'break','Low-energy / possible breakdown','low');
+ const slopes=smooth.map((v,i)=>i?Math.abs(v-smooth[i-1]):0),slopeSorted=[...slopes].sort((a,b)=>a-b),slopeCut=slopeSorted[Math.floor(slopeSorted.length*.92)]||Infinity;
+ let transitionStart=-1;for(let i=1;i<slopes.length;i++){if(slopes[i]>=slopeCut){if(transitionStart<0)transitionStart=i}else if(transitionStart>=0){if(i-transitionStart>=1)candidates.push({label:'Energy transition candidate',start:segments[transitionStart].t,end:Math.min(dur,segments[i-1].t+stepSeconds),confidence:clamp(slopes.slice(transitionStart,i).reduce((a,v)=>a+v,0)/Math.max(1,i-transitionStart)/spread,.25,.8),type:'build'});transitionStart=-1}}
+ if(transitionStart>=0)candidates.push({label:'Energy transition candidate',start:segments[transitionStart].t,end:Math.min(dur,segments.at(-1).t+stepSeconds),confidence:.35,type:'build'});
+ candidates.sort((a,b)=>a.start-b.start);
  progress(96,'Preparing visualizations','Rendering waveform, energy profile and timeline','Finalizing');await yieldUI();
  const rmsAvg=rmsSum/maxFrames,dynamic=20*Math.log10((rmsMax+1e-9)/(rmsMin+1e-9));
- return {duration:dur,sampleRate:sr,frameCount:maxFrames,avgRms:rmsAvg,dynamicRangeDb:dynamic,bpm:Math.round(bpm),onsetCount:onsets.length,onsetDensity:onsets.length/dur,frames,segments: candidates,events:onsets.slice(0,250).map(t=>({time:t,type:'onset_candidate',confidence:.45}))};
+ return {duration:dur,sampleRate:sr,frameCount:maxFrames,avgRms:rmsAvg,dynamicRangeDb:dynamic,bpm:Math.round(bpm),tempoConfidence:tempoResult.confidence,onsetCount:onsets.length,onsetDensity:onsets.length/dur,frames,segments: candidates,events:onsets.slice(0,250).map(t=>({time:t,type:'onset_candidate',confidence:.45}))};
 }
-function renderResults(a){$('tempo').textContent=a.bpm||'—';$('durationMetric').textContent=a.duration.toFixed(1);$('rms').textContent=a.avgRms.toFixed(3);$('dyn').textContent=a.dynamicRangeDb.toFixed(1);drawEnergy(a.frames);const t=$('timeline');t.innerHTML='';a.segments.forEach(s=>{const el=document.createElement('button');el.className='segment '+s.type;el.style.left=s.start/a.duration*100+'%';el.style.width=(s.end-s.start)/a.duration*100+'%';el.style.background=({intro:'#4776b8',build:'#6557b6',drop:'#a64760',break:'#287e79',outro:'#4776b8'})[s.type];el.title=s.label+' · '+fmt(s.start)+'–'+fmt(s.end)+' · confidence '+Math.round(s.confidence*100)+'%';el.innerHTML='<span>'+s.label+'</span>';el.addEventListener('click',()=>{seekTo(s.start);audio.play().catch(()=>{})});t.appendChild(el)});ensureTimelinePlayhead();updatePlayheads();$('events').innerHTML='';a.events.slice(0,18).forEach(e=>{const row=document.createElement('div');row.className='event-row';row.innerHTML='<span>Onset candidate</span><span class="event-details">'+fmt(e.time)+' · low confidence</span>';row.addEventListener('click',()=>{audio.currentTime=e.time});$('events').appendChild(row)});$('results')?.classList.remove('hidden');$('aiBtn').disabled=false;$('addTrackBtn').disabled=false;$('downloadReportBtn').disabled=false}
+function renderResults(a){$('tempo').textContent=a.bpm||'—';$('durationMetric').textContent=a.duration.toFixed(1);$('rms').textContent=a.avgRms.toFixed(3);$('dyn').textContent=a.dynamicRangeDb.toFixed(1);drawEnergy(a.frames);const t=$('timeline');t.innerHTML='';a.segments.forEach(s=>{const el=document.createElement('button');el.className='segment '+s.type;el.style.left=s.start/a.duration*100+'%';el.style.width=(s.end-s.start)/a.duration*100+'%';el.style.background=({intro:'#4776b8',build:'#6557b6',drop:'#a64760',break:'#287e79',outro:'#4776b8'})[s.type];el.title=s.label+' · '+fmt(s.start)+'–'+fmt(s.end)+' · relative contrast '+Math.round(s.confidence*100)+'%';el.innerHTML='<span>'+s.label+'</span>';el.addEventListener('click',()=>{seekTo(s.start);audio.play().catch(()=>{})});t.appendChild(el)});ensureTimelinePlayhead();updatePlayheads();$('events').innerHTML='';a.events.slice(0,18).forEach(e=>{const row=document.createElement('div');row.className='event-row';row.innerHTML='<span>Onset candidate</span><span class="event-details">'+fmt(e.time)+' · low confidence</span>';row.addEventListener('click',()=>{audio.currentTime=e.time});$('events').appendChild(row)});$('results')?.classList.remove('hidden');$('aiBtn').disabled=false;$('addTrackBtn').disabled=false;$('downloadReportBtn').disabled=false}
 async function loadFile(file){if(!file)return;state.file=file;state.analysis=null;$('fileName').textContent=file.name;$('fileDuration').textContent='Decoding…';$('fileSize').textContent=(file.size/1048576).toFixed(2)+' MB';audio.src=URL.createObjectURL(file);$('playBtn').disabled=false;$('seek').disabled=false;$('analyzeBtn').disabled=true;$('addTrackBtn').disabled=true;$('aiBtn').disabled=true;try{state.buffer=await decode(file);$('fileDuration').textContent=fmt(state.buffer.duration);$('durationMetric').textContent=state.buffer.duration.toFixed(1);drawWave(state.buffer);$('analyzeBtn').disabled=false;$('engineState').textContent='音频已载入';status('音频已就绪，可以开始分析')}catch(e){status('音频解码失败：'+e.message);$('engineState').textContent='解码失败'}}
 async function runAnalysis(){if(!state.buffer)return;state.cancel=false;$('analyzeBtn').disabled=true;$('engineState').textContent='分析中';ensureProgress();progress(2,'Preparing audio','Reading decoded audio buffer','Initializing');try{await yieldUI();const a=await analyze(state.buffer);if(state.cancel)throw Error('Analysis cancelled.');state.analysis=a;renderResults(a);progress(100,'Analysis complete','Your local feature extraction is ready','Complete');$('engineState').textContent='分析完成';status('分析完成 · '+a.frameCount.toLocaleString()+' frames processed');await new Promise(r=>setTimeout(r,650));hideProgress()}catch(e){hideProgress();status(e.message==='Analysis cancelled.'?'分析已取消':'分析失败：'+e.message);$('engineState').textContent='等待分析'}finally{$('analyzeBtn').disabled=!state.buffer}}
 function download(name,data,type){const blob=new Blob([data],{type}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
