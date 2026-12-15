@@ -15,3 +15,12 @@ canvas{width:100%;display:block;background:#0b101a;border:1px solid #202a3d;bord
 .analysis-progress{margin:14px 0 0;padding:14px;border:1px solid #514b83;border-radius:13px;background:linear-gradient(135deg,#1a1b32,#111927);box-shadow:0 10px 30px #0003}
 .progress-card{display:grid;gap:12px}.progress-head{display:flex;justify-content:space-between;align-items:center;gap:12px}.progress-head h3{font-size:15px;margin:2px 0}.progress-head p:not(.eyebrow){font-size:11px;color:var(--muted);margin:2px 0}.progress-head>strong{font-size:22px;font-variant-numeric:tabular-nums;color:#c5bbff}.progress-track{height:7px;border-radius:99px;background:#292d45;overflow:hidden}.progress-track i{display:block;width:0;height:100%;border-radius:inherit;background:linear-gradient(90deg,#8b7cff,#35d6c4);transition:width .18s ease}.progress-foot{display:flex;align-items:center;gap:9px;color:var(--muted);font-size:11px}.progress-foot .button{margin-left:auto;padding:5px 9px;font-size:10px}.progress-spinner{width:13px;height:13px;border:2px solid #4b5070;border-top-color:#b8aaff;border-radius:50%;animation:spin .8s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
 .segment.intro,.segment.outro{background:#4776b8}.segment.build{background:#6557b6}.segment.drop{background:#a64760}.segment.break{background:#287e79}
+
+/* Shared audio playhead: one synchronized vertical cursor across every time-based chart. */
+.playhead-wrap{position:relative;width:100%;line-height:0}
+.playhead-wrap canvas{cursor:crosshair}
+.playhead-line,.timeline-playhead{position:absolute;top:0;bottom:0;left:0;width:2px;display:block;pointer-events:none;z-index:8;transform:translateX(-1px);background:#fff;box-shadow:0 0 0 1px #111827,0 0 9px #ffffffb8}
+.playhead-line::before,.timeline-playhead::before{content:"";position:absolute;top:0;left:-3px;width:8px;height:7px;border-radius:2px 2px 4px 4px;background:#fff;box-shadow:0 0 6px #fff9}
+.timeline{cursor:crosshair}
+.timeline .segment{z-index:1}
+.timeline-playhead{z-index:6;background:#fff}
