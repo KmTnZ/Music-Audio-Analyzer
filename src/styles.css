@@ -17,7 +17,7 @@ canvas{width:100%;display:block;background:#0b101a;border:1px solid #202a3d;bord
 .segment.intro,.segment.outro{background:#4776b8}.segment.build{background:#6557b6}.segment.drop{background:#a64760}.segment.break{background:#287e79}
 
 /* Shared audio playhead: one synchronized vertical cursor across every time-based chart. */
-.playhead-wrap{position:relative;width:100%;line-height:0}
+.playhead-wrap{position:relative;width:100%;line-height:0}.playhead-wrap canvas{display:block;width:100%;height:auto}
 .playhead-wrap canvas{cursor:crosshair}
 .playhead-line,.timeline-playhead{position:absolute;top:0;bottom:0;left:0;width:2px;display:block;pointer-events:none;z-index:8;transform:translateX(-1px);background:#fff;box-shadow:0 0 0 1px #111827,0 0 9px #ffffffb8}
 .playhead-line::before,.timeline-playhead::before{content:"";position:absolute;top:0;left:-3px;width:8px;height:7px;border-radius:2px 2px 4px 4px;background:#fff;box-shadow:0 0 6px #fff9}
