@@ -19,6 +19,7 @@
     const windows = Array.from({ length: count }, () => ({
       n: 0, rms: 0, low: 0, mid: 0, high: 0, sub: 0, bass: 0,
       lowMid: 0, highMid: 0, air: 0,
+      centroid: 0, flatness: 0, rolloff: 0, zcr: 0,
       lowAbs: 0, midAbs: 0, highAbs: 0, bassShare: 0, flux: 0
     }));
 
@@ -48,6 +49,10 @@
       target.lowMid += lowMid;
       target.highMid += highMid;
       target.air += air;
+      target.centroid += Math.max(0, Number(frame.centroid) || 0);
+      target.flatness += Math.max(0, Number(frame.flatness) || 0);
+      target.rolloff += Math.max(0, Number(frame.rolloff) || 0);
+      target.zcr += Math.max(0, Number(frame.zcr) || 0);
       target.lowAbs += rms * (low || Math.sqrt(sub * sub + bass * bass));
       target.midAbs += rms * mid;
       target.highAbs += rms * (high || Math.sqrt(highMid * highMid + air * air));
@@ -59,7 +64,7 @@
       const n = Math.max(1, window.n);
       const result = { t: index * step, n };
       for (const key of ['rms', 'low', 'mid', 'high', 'sub', 'bass', 'lowMid', 'highMid', 'air',
-        'lowAbs', 'midAbs', 'highAbs', 'bassShare', 'flux']) {
+        'centroid', 'flatness', 'rolloff', 'zcr', 'lowAbs', 'midAbs', 'highAbs', 'bassShare', 'flux']) {
         result[key] = window[key] / n;
       }
       // A simple composite envelope helps find a brief drop-like gesture without
@@ -72,7 +77,7 @@
 
   function averageWindow(windows, start, end) {
     const selected = windows.slice(Math.max(0, start), Math.min(windows.length, end));
-    const keys = ['rms', 'low', 'mid', 'high', 'sub', 'bass', 'lowMid', 'highMid', 'air', 'lowAbs',
+    const keys = ['rms', 'low', 'mid', 'high', 'sub', 'bass', 'lowMid', 'highMid', 'air', 'centroid', 'flatness', 'rolloff', 'zcr', 'lowAbs',
       'midAbs', 'highAbs', 'bassShare', 'flux', 'teaseActivity'];
     const result = { count: selected.length };
     for (const key of keys) result[key] = mean(selected.map(item => item[key]));
@@ -92,6 +97,28 @@
   function colourSimilarity(a, b) {
     const x = spectralColour(a), y = spectralColour(b);
     return clamp(x.reduce((sum, value, index) => sum + value * y[index], 0), 0, 1);
+  }
+
+  function textureDistance(a, b) {
+    const descriptors = [
+      ['centroid', 900],
+      ['flatness', 0.08],
+      ['rolloff', 0.08],
+      ['zcr', 0.015]
+    ];
+    const distances = [];
+    for (const [key, floor] of descriptors) {
+      const av = Number(a[key]) || 0, bv = Number(b[key]) || 0;
+      if (av <= 0 && bv <= 0) continue;
+      distances.push(clamp(Math.abs(av - bv) / Math.max(floor, Math.abs(av), Math.abs(bv))));
+    }
+    return distances.length ? mean(distances) : 0;
+  }
+
+  function spectralColourDistance(a, b) {
+    const bandDistance = 1 - colourSimilarity(a, b);
+    const texture = textureDistance(a, b);
+    return texture > 0 ? clamp(0.76 * bandDistance + 0.24 * texture) : bandDistance;
   }
 
   function laterMotifRecurrence(windows, teaser, fromIndex, step, bpm) {
@@ -274,7 +301,7 @@
       const teaseToDropLow = ratio(realDrop.lowAbs, refinedTease.lowAbs);
       const bassDifference = realDrop.bassShare - refinedTease.bassShare;
       const colourSimilarityToReal = colourSimilarity(refinedTease, realDrop);
-      const colourDistance = 1 - colourSimilarityToReal;
+      const colourDistance = spectralColourDistance(refinedTease, realDrop);
       const teaseIsPartial = teaseToDropLow >= 1.12 || bassDifference >= 0.075;
       const colourShift = colourDistance >= 0.16;
       const shortTruncatedHit = refinedTeaseDuration <= 1.75 &&
@@ -292,7 +319,8 @@
       // Require a perceptible colour shift OR a clearly truncated short hit.
       // A loudness dip by itself is not enough to split a real Drop into Fake Drop.
       if (!teaseIsPartial && !colourShift && !shortTruncatedHit) continue;
-      if (recurrence.recurs) continue;
+      // Variation recurrence is deliberately not a veto: a Fake Drop can have a
+      // similar sound-design motif that returns later. It only adjusts confidence.
       if (!buildPresent && attackCues < 3) continue;
 
       const buildScore = clamp((Math.max(buildRmsRise - 1, buildFluxRise - 1) - 0.04) / 0.45);
@@ -300,8 +328,8 @@
       const collapseScore = clamp((1 - rmsRetreat) * 0.70 + (1 - lowRetreat) * 0.30);
       const recoveryScore = clamp((lowRecoveryRatio(realDrop, gap) - 1.2) / 1.7);
       const partialScore = teaseIsPartial ? 1 : (colourShift ? 0.82 : 0.55);
-      const motifScore = uniqueFirstVariation ? 0.06 : 0;
-      const variationPenalty = recurrence.recurs ? 0.14 : 0;
+      const motifScore = uniqueFirstVariation ? 0.035 : 0;
+      const variationPenalty = recurrence.recurs ? 0.035 : 0;
       const confidence = clamp(
         0.38 + 0.10 * buildScore + 0.16 * attackScore +
         0.18 * collapseScore + 0.18 * recoveryScore + 0.10 * partialScore + motifScore - variationPenalty,
@@ -329,7 +357,7 @@
           '出现短暂的 Drop-like 能量 / 频谱 / 起音变化',
           '假释放后低频与整体能量明显撤回',
           colourShift ? '假释放与真实 Drop 的频谱色彩存在明显差异' : '短暂释放被快速截断，后续出现更持续的 Drop',
-          uniqueFirstVariation ? '前段首个变奏未在后续活跃段落中重复（弱支持证据）' : '未将后续变奏差异单独作为 Fake Drop 依据',
+          uniqueFirstVariation ? '前段首个变奏未在后续活跃段落中重复（弱支持证据）' : (recurrence.recurs ? '前段音色特征在后续变奏中再次出现（仅作弱反证，不否定 Fake Drop）' : '后续变奏重复性证据不足，不影响主要音色判断'),
           '随后出现持续的低频与能量重新进入'
         ],
         features: {
@@ -351,6 +379,8 @@
           realDropVsTeaseLow: round(teaseToDropLow, 3),
           spectralColourSimilarity: round(colourSimilarityToReal, 3),
           spectralColourDistance: round(colourDistance, 3),
+          spectralBandDistance: round(1 - colourSimilarityToReal, 3),
+          spectralTextureDistance: round(textureDistance(refinedTease, realDrop), 3),
           laterMotifSimilarity: recurrence.maxSimilarity,
           laterMotifComparisons: recurrence.comparisons,
           laterVariationChanges: recurrence.variationChanges,
