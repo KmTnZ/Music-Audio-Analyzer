@@ -113,6 +113,80 @@
     return selected.sort((a, b) => a.time - b.time);
   }
 
+  function detectAbruptDropEntries(bins, step) {
+    if (bins.length < 24) return [];
+    const lowGate = quantile(bins.map(x => x.low), 0.65) * 0.72;
+    const rmsGate = quantile(bins.map(x => x.rms), 0.58) * 0.70;
+    const bassGate = Math.max(0.28, quantile(bins.map(x => x.bassShare), 0.58) * 0.85);
+    const active = bins.map(x => x.low >= lowGate && x.rms >= rmsGate && x.bassShare >= bassGate);
+    const maxInactiveGap = 8;
+    const pre = Math.max(5, Math.round(3 / step));
+    const transition = Math.max(4, Math.round(2 / step));
+    const candidates = [];
+    let start = -1, lastActive = -1, activeCount = 0;
+
+    const finishRun = () => {
+      if (start < 0) return;
+      const runLength = (lastActive - start + 1) * step;
+      if (runLength >= 5 && activeCount >= 7 && start >= pre) {
+        const beforeLow = windowMean(bins, start - pre, start, 'low');
+        const beforeRms = windowMean(bins, start - pre, start, 'rms');
+        const beforeBass = windowMean(bins, start - pre, start, 'bassShare');
+        const earlyEnd = Math.min(lastActive + 1, start + transition);
+        const earlyLow = windowMean(bins, start, earlyEnd, 'low');
+        const earlyRms = windowMean(bins, start, earlyEnd, 'rms');
+        const earlyBass = windowMean(bins, start, earlyEnd, 'bassShare');
+        const sustainStart = Math.min(earlyEnd, lastActive);
+        const sustainLow = windowMean(bins, sustainStart, lastActive + 1, 'low');
+        const sustainRms = windowMean(bins, sustainStart, lastActive + 1, 'rms');
+        const lowRise = ratio(earlyLow, beforeLow), rmsRise = ratio(earlyRms, beforeRms);
+        const bassRise = earlyBass - beforeBass;
+        const persistent = sustainLow >= earlyLow * 0.62 && sustainRms >= earlyRms * 0.62;
+        if (persistent && lowRise >= 1.18 && rmsRise >= 1.10 && bassRise >= 0.035) {
+          let onset = start;
+          for (let k = Math.max(0, start - 2); k < Math.min(start + 3, bins.length); k++) {
+            if (bins[k].low >= beforeLow * 1.35 && bins[k].bassShare >= beforeBass + 0.07) { onset = k; break; }
+          }
+          const confidence = clamp(0.43 + Math.min(0.15, (lowRise - 1) * 0.12) +
+            Math.min(0.12, (rmsRise - 1) * 0.15) + Math.min(0.12, bassRise * 0.75) + 0.06, 0.40, 0.82);
+          candidates.push({
+            time: bins[onset].t, end: bins[lastActive].t,
+            type: 'sustained_drop_entry_candidate', label: '持续低频回归 / Drop 进入候选',
+            confidence: round(confidence, 2),
+            evidence: ['低频与整体能量在短时间内共同回归', 'Bass 占比达到本曲较高区间', '该低频状态持续多个时间窗，不是单次 Kick 瞬态'],
+            features: { lowRise: round(lowRise), rmsRise: round(rmsRise), bassShareRise: round(bassRise), sustainedSeconds: round(runLength, 2) }
+          });
+        }
+      }
+      start = -1; lastActive = -1; activeCount = 0;
+    };
+
+    for (let i = 0; i < bins.length; i++) {
+      if (active[i]) {
+        if (start < 0) start = i;
+        lastActive = i;
+        activeCount++;
+      } else if (start >= 0 && i - lastActive > maxInactiveGap) {
+        finishRun();
+      }
+    }
+    finishRun();
+    return candidates;
+  }
+
+  function mergeDropEntries(gradual, abrupt) {
+    const all = [...gradual, ...abrupt].sort((a, b) => b.confidence - a.confidence);
+    const selected = [];
+    for (const event of all) {
+      const overlap = selected.find(x => Math.abs(x.time - event.time) < 6);
+      if (!overlap) selected.push(event);
+      else if (event.type === 'gradual_drop_entry_candidate' && overlap.type !== event.type) {
+        selected.splice(selected.indexOf(overlap), 1, event);
+      }
+    }
+    return selected.sort((a, b) => a.time - b.time);
+  }
+
   function detectFakeoutChains(bins, entries, step, bpm) {
     if (!entries.length || bins.length < 20) return [];
     const results = [];
@@ -234,12 +308,14 @@
     if (!Array.isArray(frames) || !(duration > 8)) return { entries: [], fakeouts: [], bins: [] };
     const step = 0.5;
     const bins = aggregate(frames, duration, step);
-    const entries = detectDropEntries(bins, step, bpm);
+    const gradualEntries = detectDropEntries(bins, step, bpm);
+    const abruptEntries = detectAbruptDropEntries(bins, step);
+    const entries = mergeDropEntries(gradualEntries, abruptEntries);
     const fakeouts = detectFakeoutChains(bins, entries, step, bpm);
     return {
       method: 'multi-resolution low-end trajectory + persistence + sequential tease/pullback matching',
       entries, fakeouts, bins,
-      diagnostics: { windowSeconds: step, entryCount: entries.length, fakeoutSequenceCount: fakeouts.length,
+      diagnostics: { windowSeconds: step, entryCount: entries.length, gradualEntryCount: gradualEntries.length, abruptEntryCount: abruptEntries.length, fakeoutSequenceCount: fakeouts.length,
         note: 'Heuristic candidates; scores are evidence strength, not calibrated probabilities. Confirm by listening.' }
     };
   }
