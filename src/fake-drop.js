@@ -179,18 +179,52 @@
           follow.rms >= current.rms * 0.68;
         if (lowRecovery >= 1.55 && energyRecovery >= 1.32 &&
             bassReentry && fullLowEnd && persistent) {
-          realDropIndex = j;
-          realDrop = current;
-          sustained = follow;
-          break;
+          // Refine the true-drop boundary to the first fine window where sustained
+          // low-end energy actually crosses back in, rather than the start of the
+          // wider validation window (which can lead the boundary by ~0.5–1.0 s).
+          const onsetThreshold = Math.max(lowFloor * 0.62, gap.lowAbs * 1.8, tease.lowAbs * 0.82);
+          let onsetIndex = j;
+          for (let k = j; k < Math.min(j + 6, windows.length); k++) {
+            if (windows[k].lowAbs >= onsetThreshold &&
+                windows[k].bassShare >= Math.max(0.28, bassTypical * 0.82)) {
+              onsetIndex = k;
+              break;
+            }
+          }
+          const refinedCurrent = averageWindow(windows, onsetIndex, onsetIndex + 6);
+          const refinedFollow = averageWindow(windows, onsetIndex + 6, onsetIndex + 10);
+          if (refinedCurrent.count >= 5 && refinedFollow.count >= 3 &&
+              refinedCurrent.lowAbs >= lowFloor * 0.70 &&
+              refinedFollow.lowAbs >= refinedCurrent.lowAbs * 0.70) {
+            realDropIndex = onsetIndex;
+            realDrop = refinedCurrent;
+            sustained = refinedFollow;
+            break;
+          }
         }
       }
       if (realDropIndex < 0) continue;
 
-      const teaseToDropLow = ratio(realDrop.lowAbs, tease.lowAbs);
-      const bassDifference = realDrop.bassShare - tease.bassShare;
+      // Move the tease timestamp to the first abrupt change within the detection
+      // window. This avoids placing the fake-drop boundary a few frames before its hit.
+      let refinedTeaseIndex = i;
+      for (let k = i; k < Math.min(i + 3, collapseIndex); k++) {
+        const beforeHit = averageWindow(windows, k - 2, k);
+        const hit = windows[k];
+        const hitRms = ratio(hit.rms, beforeHit.rms);
+        const hitFlux = ratio(hit.flux, beforeHit.flux);
+        const hitBands = ratio(hit.highAbs + hit.midAbs, beforeHit.highAbs + beforeHit.midAbs);
+        if (hitRms >= 1.20 || hitFlux >= 2.30 || hitBands >= 1.32) {
+          refinedTeaseIndex = k;
+          break;
+        }
+      }
+      const refinedTease = averageWindow(windows, refinedTeaseIndex, collapseIndex);
+      const refinedTeaseDuration = (collapseIndex - refinedTeaseIndex) * step;
+      const teaseToDropLow = ratio(realDrop.lowAbs, refinedTease.lowAbs);
+      const bassDifference = realDrop.bassShare - refinedTease.bassShare;
       const teaseIsPartial = teaseToDropLow >= 1.12 || bassDifference >= 0.075;
-      const shortTruncatedHit = teaseDuration <= 1.75 &&
+      const shortTruncatedHit = refinedTeaseDuration <= 1.75 &&
         collapseCues >= 2 && realDrop.bassShare >= tease.bassShare * 0.96;
 
       // A short full-band hit can also be a fakeout, but only when it is cut off
@@ -211,7 +245,7 @@
       );
       if (confidence < 0.57) continue;
 
-      const teaseStart = windows[i].t;
+      const teaseStart = windows[refinedTeaseIndex].t;
       const collapseTime = windows[collapseIndex].t;
       const realDropStart = windows[realDropIndex].t;
       const pattern = teaseIsPartial ? 'filtered_or_partial_tease_then_gap' : 'short_mini_drop_then_gap';
@@ -243,7 +277,7 @@
           attackHighRatio: round(attackHigh, 3),
           attackMidRatio: round(attackMid, 3),
           attackFluxRatio: round(attackFlux, 3),
-          teaseDuration: round(teaseDuration, 2),
+          teaseDuration: round(refinedTeaseDuration, 2),
           gapRmsRatio: round(rmsRetreat, 3),
           gapLowEndRatio: round(lowRetreat, 3),
           gapFluxRatio: round(fluxRetreat, 3),
