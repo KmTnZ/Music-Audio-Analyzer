@@ -83,7 +83,7 @@
       const sustained = holdLow >= Math.max(lowGate * 0.72, afterLow * 0.62) && holdRms >= afterRms * 0.62;
       const activation = afterLow >= lowGate * 0.72 && afterRms >= rmsGate * 0.72;
       const gradualEvidence = lowSlope > Math.max(1e-5, beforeLow * 0.012) &&
-        monotonic >= 0.68 && tailRise > beforeLow * 0.10 && maxStepRise <= 1.75;
+        monotonic >= 0.68 && tailRise > beforeLow * 0.10 && maxStepRise <= 1.4;
       const multiCue = (lowRise >= 1.22 ? 1 : 0) + (rmsRise >= 1.12 ? 1 : 0) + (bassRise >= 0.055 ? 1 : 0);
       if (!sustained || !activation || multiCue < 2 || !gradualEvidence) continue;
 
