@@ -129,6 +129,19 @@ const plainBreak = createTrack('plain-break');
 assert.equal(detector.detect(plainBreak.frames, plainBreak.duration, plainBreak.bpm).length, 0,
   'ordinary pre-drop break without a preceding drop-like attack must not be called a fakeout');
 
+const separatedBreak = createTrack('filtered-fake');
+for (const frame of separatedBreak.frames) {
+  if (frame.t >= 30 && frame.t < 45) {
+    Object.assign(frame, {
+      rms: 0.025, low: 0.08, mid: 0.06, high: 0.05,
+      sub: 0.005, bass: 0.01, lowMid: 0.02, highMid: 0.02,
+      air: 0.01, flux: 0.001
+    });
+  }
+}
+assert.equal(detector.detect(separatedBreak.frames, separatedBreak.duration, separatedBreak.bpm).length, 0,
+  'a fake-like hit followed by a long breakdown must not be linked to a later Drop');
+
 const structureResult = structure.analyze(filtered);
 assert.equal(structureResult.diagnostics.continuous, true);
 assert.equal(structureResult.fakeDrops.length, 1);
