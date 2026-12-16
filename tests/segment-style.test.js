@@ -45,7 +45,13 @@ const analysis = {
     { type: 'onset_candidate', time: 11 },
     { type: 'onset_candidate', time: 13 },
     { type: 'onset_candidate', time: 15 }
-  ]
+  ],
+  frames: Array.from({ length: 30 }, (_, i) => ({
+    t: i + 0.1,
+    chroma: i < 10
+      ? [0.62, 0.08, 0.07, 0.03, 0.03, 0.025, 0.025, 0.025, 0.025, 0.02, 0.02, 0.02]
+      : [0.02, 0.02, 0.02, 0.02, 0.03, 0.04, 0.05, 0.50, 0.10, 0.08, 0.06, 0.06]
+  }))
 };
 const result = engine.analyze(segments, { bins }, analysis);
 assert.equal(result.segments.length, 3);
@@ -53,6 +59,9 @@ assert.equal(result.segments[1].roleType, 'drop');
 assert.match(result.segments[1].primaryLabel, /低频主导/);
 assert.ok(result.segments[1].tags.includes('低频占比突出'));
 assert.ok(result.segments[1].features.bassRatio > result.segments[0].features.bassRatio);
+assert.equal(result.segments[0].tonalProfile.available, undefined, 'available flag is omitted when Chroma is present');
+assert.equal(result.segments[0].tonalProfile.dominantPitchClass, 'C');
+assert.equal(result.segments[1].tonalProfile.dominantPitchClass, 'G');
 assert.equal(result.diagnostics.genreClassifier, 'not_run');
 assert.ok(result.segments.every(item => item.confidence >= 0 && item.confidence <= 1));
 
