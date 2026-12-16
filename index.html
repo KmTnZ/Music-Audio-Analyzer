@@ -10,6 +10,7 @@
   <script src="./src/fake-drop.js" defer></script>
   <script src="./src/edm-structure.js" defer></script>
   <script src="./src/segment-style.js" defer></script>
+  <script src="./src/audio-library.js" defer></script>
   <script src="./src/app.js" defer></script>
 </head>
 <body>
@@ -29,10 +30,19 @@
         <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="选择或拖入音频">
           <div class="upload-icon">↑</div><strong>拖入音频文件，或点击选择</strong>
           <p>MP3 · WAV · FLAC · M4A · OGG · AAC（取决于浏览器解码支持）</p>
-          <button id="chooseBtn" class="button button-primary" type="button">选择音频</button>
+          <div class="source-actions"><button id="chooseBtn" class="button button-primary" type="button">上传 / 选择音频</button><button id="openLibraryBtn" class="button" type="button">从 Library 选择</button></div>
           <input id="audioFile" type="file" accept="audio/*" hidden>
         </div>
         <div class="file-meta"><strong id="fileName">尚未载入音频</strong><span id="fileDuration"></span><span id="fileSize"></span></div>
+        <section id="libraryDialog" class="library-dialog hidden" role="dialog" aria-modal="true" aria-labelledby="libraryTitle">
+          <div class="library-backdrop" data-close-library></div>
+          <div class="library-card">
+            <div class="library-heading"><div><p class="eyebrow">LOCAL AUDIO COLLECTION</p><h2 id="libraryTitle">Audio Library <span id="libraryCount" class="library-count">0</span></h2><p id="libraryStorage" class="subtle">文件仅保存在当前浏览器和设备中</p></div><button id="closeLibraryBtn" class="button library-close" type="button" aria-label="关闭 Library">×</button></div>
+            <div class="library-toolbar"><span class="subtle">上传的音频会自动加入 Library 并开始分析</span><button id="clearLibraryBtn" class="button button-danger" type="button">清空 Library</button></div>
+            <div id="libraryList" class="library-list"><p class="empty-hint">正在读取本地音频库…</p></div>
+            <p class="library-footnote">IndexedDB 本地存储 · 不会上传原始音频 · 清除浏览器网站数据可能同时删除这些文件</p>
+          </div>
+        </section>
         <audio id="audio" preload="metadata"></audio>
         <div class="player">
           <button id="playBtn" class="play-button" disabled aria-label="播放或暂停">▶</button>
