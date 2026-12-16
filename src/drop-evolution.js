@@ -119,7 +119,7 @@
     const rmsGate = quantile(bins.map(x => x.rms), 0.58) * 0.70;
     const bassGate = Math.max(0.28, quantile(bins.map(x => x.bassShare), 0.58) * 0.85);
     const active = bins.map(x => x.low >= lowGate && x.rms >= rmsGate && x.bassShare >= bassGate);
-    const maxInactiveGap = 8;
+    const maxInactiveGap = 3; // 1.5 s: bridge short groove omissions, not a full pullback
     const pre = Math.max(5, Math.round(3 / step));
     const transition = Math.max(4, Math.round(2 / step));
     const candidates = [];
