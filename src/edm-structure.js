@@ -395,6 +395,27 @@
       const lowEnergy = hasEnergyContrast && energy <= q30 + energySpread * 0.06;
       const highEnergy = hasEnergyContrast && energy >= q65 - energySpread * 0.08;
       const bassLed = bassRatio >= bassMedian || bassRatio >= 0.42;
+      // A Drop is a structural event, not merely a globally loud interval.
+      // Compare its sustained low-end activation with the immediately preceding
+      // local context so an earlier / less loud Drop is not demoted just because
+      // a later Drop dominates the track-wide energy percentile.
+      const contextBins = bins.slice(Math.max(0, startIndex - Math.max(3, Math.ceil(4 / binSeconds))), startIndex);
+      const entryBins = part.slice(0, Math.max(2, Math.ceil(3 / binSeconds)));
+      const contextRms = mean(contextBins.map(b => b.rms));
+      const contextLow = mean(contextBins.map(b => b.low));
+      const contextBass = mean(contextBins.map(b => b.bassRatio));
+      const entryRms = mean(entryBins.map(b => b.rms));
+      const entryLow = mean(entryBins.map(b => b.low));
+      const entryBass = mean(entryBins.map(b => b.bassRatio));
+      const sustainedLow = mean(part.map(b => b.low));
+      const localLowRise = entryLow / Math.max(1e-5, contextLow);
+      const localRmsRise = entryRms / Math.max(1e-5, contextRms);
+      const localBassRise = entryBass - contextBass;
+      const contextualDrop = contextBins.length >= 2 && part.length >= 4 &&
+        localLowRise >= 1.10 && localRmsRise >= 1.04 &&
+        (localBassRise >= 0.018 || entryBass >= Math.max(0.34, bassMedian * 0.92)) &&
+        sustainedLow >= entryLow * 0.58 &&
+        (bassLed || entryBass >= 0.34);
       const previousEnergy = s > 0 ? drafts[s - 1].features.relativeEnergy : null;
       const riseVsPrevious = previousEnergy !== null ? (energy - previousEnergy) / energySpread : 0;
       const features = {
@@ -430,6 +451,13 @@
         type = 'outro'; label = 'Outro candidate';
         evidence.push('ending position', trend < -0.10 ? 'energy release toward the end' : 'reduced relative energy');
         confidence = 0.47 + clamp((-trend) * 0.08, 0, 0.16);
+      } else if (contextualDrop) {
+        type = 'drop'; label = 'Drop / context-confirmed low-end entry';
+        evidence.push('local low-end activation relative to the preceding section',
+          'bass-led energy remains sustained after entry',
+          highEnergy ? 'also elevated against the full-track energy distribution' : 'not dependent on being among the loudest sections in the full track');
+        confidence = 0.54 + clamp((localLowRise - 1) * 0.18, 0, 0.10) +
+          clamp(localBassRise * 0.35, 0, 0.06) + (highEnergy ? 0.04 : 0);
       } else if (lowEnergy) {
         type = 'break'; label = 'Breakdown candidate';
         evidence.push('lower-quartile relative energy', bassRatio < bassMedian ? 'reduced bass proportion' : 'low overall energy');
@@ -698,8 +726,8 @@
     const continuous = hasContinuousCoverage(segments, duration);
 
     return {
-      version: 'edm-structure-2.1',
-      method: 'multi-scale Foote-style novelty + robust feature normalization + penalized global change-point DP',
+      version: 'edm-structure-2.2',
+      method: 'multi-scale Foote-style novelty + contextual low-end Drop entry + robust feature normalization + penalized global change-point DP',
       segments,
       boundaries,
       microEvents,
