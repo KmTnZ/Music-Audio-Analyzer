@@ -189,9 +189,13 @@ async function runAnalysis(){
   if(window.EDMStructure){
    try{
     const edm=window.EDMStructure.analyze(a);a.structure=edm;
-    if(Array.isArray(edm.segments)&&edm.segments.length)a.segments=edm.segments;
+    if(Array.isArray(edm.segments)&&edm.segments.length){
+     a.segments=edm.segments;
+    }else{
+     a.segments=[{start:0,end:a.duration,type:'main',label:'Full-track fallback · no section boundaries',confidence:.2,evidence:['结构引擎未返回有效分段']}];
+     structureWarning='结构引擎未返回有效分段，已显示全曲兜底区间';
+    }
     if(edm.diagnostics?.fakeDropError)structureWarning='Fake Drop 细分暂不可用，已保留全曲连续分段';
-    else{a.segments=[{start:0,end:a.duration,type:'main',label:'Full-track fallback · no section boundaries',confidence:.2,evidence:['结构引擎未返回有效分段']}];structureWarning='结构引擎未返回有效分段，已显示全曲兜底区间'}
    }catch(error){a.segments=[{start:0,end:a.duration,type:'main',label:'Full-track fallback · structure error',confidence:.2,evidence:['结构分析异常：'+error.message]}];a.structure={microEvents:[],fakeDrops:[],diagnostics:{continuous:true,coverage:a.duration,duration:a.duration,error:error.message}};structureWarning='结构分析出现异常，已保留全曲连续显示：'+error.message}
   }else{a.segments=[{start:0,end:a.duration,type:'main',label:'Full-track fallback · engine unavailable',confidence:.2,evidence:['EDM structure engine 未加载']}];a.structure={microEvents:[],fakeDrops:[],diagnostics:{continuous:true,coverage:a.duration,duration:a.duration}};structureWarning='结构分析模块未加载，已显示全曲兜底区间'}
   if(window.SegmentStyle){progress(97,'Building segment style profiles','Comparing each section against the full-track acoustic baseline','Segment style analysis');a.segmentStyles=window.SegmentStyle.analyze(a.segments,a.structure,a);}
