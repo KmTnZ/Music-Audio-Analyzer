@@ -3,6 +3,7 @@
 const assert = require('node:assert/strict');
 
 global.window = {};
+require('../src/drop-evolution.js');
 require('../src/edm-structure.js');
 const engine = global.window.EDMStructure;
 assert.equal(typeof engine?.analyze, 'function', 'structure engine should expose analyze()');
@@ -65,6 +66,10 @@ assert.ok(edmResult.segments.some(s => s.type === 'drop'), 'bass-led high-energy
 assert.ok(edmResult.segments.some(s => s.type === 'break'), 'low-energy sections should be identified as Breakdown candidates');
 assert.ok(edmResult.segments.filter(s => s.type === 'build').length >= 2, 'sustained ramps should be identified as Build-up candidates');
 assert.ok(edmResult.segments.filter(s => s.type === 'drop').length >= 2, 'repeated bass-led peaks should remain separate Drop candidates');
+assert.ok(edmResult.dropEvolution && Array.isArray(edmResult.dropEvolution.entries),
+  'the integrated structure result should expose gradual and sustained Drop entry evidence');
+assert.equal(edmResult.diagnostics.gradualDropEntryCount, edmResult.dropEvolution.entries.length,
+  'Drop-evolution diagnostics should agree with the returned entry list');
 
 const legacy = makeAnalysis(90, t => ({
   rms: t < 30 ? 0.15 : t < 60 ? 0.75 : 0.2,
