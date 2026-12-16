@@ -73,6 +73,19 @@ const legacy = makeAnalysis(90, t => ({
 }));
 verifyCoverage(engine.analyze(legacy), legacy.duration);
 
+const originalFakeDrop = global.window.FakeDrop;
+global.window.FakeDrop = {
+  detect() { throw new Error('synthetic Fake Drop failure'); },
+  splitSegments(segments) { return segments; }
+};
+const guardedResult = engine.analyze(edm);
+verifyCoverage(guardedResult, edm.duration);
+assert.ok(guardedResult.segments.length > 0,
+  'a Fake Drop detector error must not erase the full-track segmentation');
+assert.match(guardedResult.diagnostics.fakeDropError, /synthetic Fake Drop failure/,
+  'the optional refinement failure should remain diagnosable');
+global.window.FakeDrop = originalFakeDrop;
+
 console.log('EDM structure tests passed');
 console.log(JSON.stringify({
   flatSegments: flatResult.segments.length,
