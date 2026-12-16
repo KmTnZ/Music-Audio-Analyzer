@@ -59,6 +59,7 @@ assert.equal(result.segments[1].roleType, 'drop');
 assert.match(result.segments[1].primaryLabel, /低频主导/);
 assert.ok(result.segments[1].tags.includes('低频占比突出'));
 assert.ok(result.segments[1].features.bassRatio > result.segments[0].features.bassRatio);
+assert.ok(result.segments.every(item => item.features.relativeEnergy >= 0 && item.features.relativeEnergy <= 1));
 assert.equal(result.segments[0].tonalProfile.available, true, 'Chroma availability should be explicit');
 assert.equal(result.segments[0].tonalProfile.dominantPitchClass, 'C');
 assert.equal(result.segments[1].tonalProfile.dominantPitchClass, 'G');
