@@ -202,7 +202,7 @@
       sampleCount,
       localOnsetDensity: round(localOnsetDensity, 3),
       onsetActivityVsTrack: round(onsetRelative, 2),
-      tonalProfile: chromaFrames.length >= 3 ? { dominantPitchClass, concentration: round(chromaConcentration, 3), stability: round(chromaStability, 3), note: 'Pitch-class evidence only; not a key or chord transcription.' } : { available: false, note: 'Chroma features unavailable for this segment.' },
+      tonalProfile: chromaFrames.length >= 3 ? { available: true, dominantPitchClass, concentration: round(chromaConcentration, 3), stability: round(chromaStability, 3), note: 'Pitch-class evidence only; not a key or chord transcription.' } : { available: false, note: 'Chroma features unavailable for this segment.' },
       features: Object.fromEntries(Object.entries(features).map(([key, value]) => [key, round(value, 4)])),
       interpretation: enoughSamples
         ? '这是基于本段真实音频帧的声学画像；标签描述音色与频谱特征，不等同于人工确认的子流派。'
