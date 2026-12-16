@@ -149,8 +149,10 @@ for (const frame of textureOnly.frames) {
       rms: 0.83, low: 0.90, mid: 0.35, high: 0.30,
       sub: 0.50, bass: 0.50, lowMid: 0.20, highMid: 0.15,
       air: 0.08, flux: 0.10,
-      centroid: 7200, flatness: 0.62, rolloff: 0.92, zcr: 0.18
+      centroid: 7200, flatness: 0.62, rolloff: 0.92, zcr: 0.18,
+      chroma: [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
     });
+    frame.flux = (Math.round((frame.t - 26) / 0.25) % 2 === 0) ? 0.18 : 0.015;
   }
   if (frame.t >= 29 && frame.t < 30) {
     Object.assign(frame, {
@@ -159,8 +161,10 @@ for (const frame of textureOnly.frames) {
   }
   if (frame.t >= 33 && frame.t < 60) {
     Object.assign(frame, {
-      centroid: 1500, flatness: 0.04, rolloff: 0.24, zcr: 0.025
+      centroid: 1500, flatness: 0.04, rolloff: 0.24, zcr: 0.025,
+      chroma: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0]
     });
+    frame.flux = 0.025;
   }
 }
 const textureEvents = detector.detect(textureOnly.frames, textureOnly.duration, textureOnly.bpm);
@@ -168,6 +172,10 @@ assert.equal(textureEvents.length, 1,
   'spectral texture contrast should detect a fakeout even when band balance is similar');
 assert.ok(textureEvents[0].features.spectralTextureDistance > 0.4,
   'centroid, flatness, rolloff and zero-crossing contrast should be recorded');
+assert.ok(textureEvents[0].features.harmonicChromaDistance > 0.4,
+  'harmonic chroma contrast should be included in the comparison');
+assert.ok(textureEvents[0].features.rhythmicActivityDistance > 0,
+  'rhythmic activity contrast should be included in the comparison');
 
 const plainBreak = createTrack('plain-break');
 assert.equal(detector.detect(plainBreak.frames, plainBreak.duration, plainBreak.bpm).length, 0,
