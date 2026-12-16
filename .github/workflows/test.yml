@@ -19,6 +19,7 @@ jobs:
       - name: Check JavaScript syntax
         run: |
           node --check src/app.js
+          node --check src/fake-drop.js
           node --check src/edm-structure.js
           node --check src/segment-style.js
           node --check tests/edm-structure.test.js
@@ -27,3 +28,4 @@ jobs:
         run: |
           node tests/edm-structure.test.js
           node tests/segment-style.test.js
+          node tests/fake-drop.test.js
