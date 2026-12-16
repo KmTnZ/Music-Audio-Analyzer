@@ -24,3 +24,5 @@ canvas{width:100%;display:block;background:#0b101a;border:1px solid #202a3d;bord
 .timeline{cursor:crosshair}
 .timeline .segment{z-index:1}
 .timeline-playhead{z-index:6;background:#fff}
+
+.segment.main{background:#46546d}
