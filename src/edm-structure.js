@@ -623,7 +623,16 @@
       try {
         dropEvolution = window.DropEvolution.analyze(analysis.frames || [], duration, Number(analysis.bpm) || 0);
         for (const event of (dropEvolution.fakeouts || [])) {
-          if (!fakeDrops.some(existing => Math.abs(existing.teaseStart - event.teaseStart) < 1.5)) fakeDrops.push(event);
+          // Compare the teaser/pullback gesture itself, not the full lead-in to
+          // the shared real Drop; separate fakeouts may intentionally converge.
+          const duplicateIndex = fakeDrops.findIndex(existing =>
+            event.teaseStart < existing.collapseTime + 0.5 &&
+            existing.teaseStart < event.collapseTime + 0.5
+          );
+          if (duplicateIndex < 0) fakeDrops.push(event);
+          else if ((Number(event.confidence) || 0) > (Number(fakeDrops[duplicateIndex].confidence) || 0)) {
+            fakeDrops[duplicateIndex] = event;
+          }
         }
         fakeDrops.sort((a, b) => a.teaseStart - b.teaseStart);
       } catch (error) {
