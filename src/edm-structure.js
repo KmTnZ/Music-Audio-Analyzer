@@ -593,7 +593,7 @@
     const duration = Math.max(0, Number(analysis.duration) || 0);
     const bins = aggregate(analysis.frames || [], duration);
     if (!bins.length) {
-      return { version: 'edm-structure-2.0', method: 'Foote-style self-similarity + global change-point optimization', segments: [], boundaries: [], microEvents: [], bins: [], diagnostics: { continuous: false, coverage: 0 } };
+      return { version: 'edm-structure-2.1', method: 'Foote-style self-similarity + global change-point optimization', segments: [], boundaries: [], microEvents: [], bins: [], diagnostics: { continuous: false, coverage: 0 } };
     }
     const binSeconds = bins.length > 1 ? bins[1].t - bins[0].t : duration;
     const { normalized } = buildFeatureMatrix(bins);
@@ -616,6 +616,20 @@
         fakeDropError = error && error.message ? error.message : String(error);
       }
     }
+    // A second, independent trajectory pass handles gradual low-end entries and
+    // several short teaser/pullback gestures that converge on one later Drop.
+    let dropEvolution = { entries: [], fakeouts: [], bins: [], diagnostics: null };
+    if (window.DropEvolution) {
+      try {
+        dropEvolution = window.DropEvolution.analyze(analysis.frames || [], duration, Number(analysis.bpm) || 0);
+        for (const event of (dropEvolution.fakeouts || [])) {
+          if (!fakeDrops.some(existing => Math.abs(existing.teaseStart - event.teaseStart) < 1.5)) fakeDrops.push(event);
+        }
+        fakeDrops.sort((a, b) => a.teaseStart - b.teaseStart);
+      } catch (error) {
+        fakeDropError = fakeDropError || (error && error.message ? error.message : String(error));
+      }
+    }
     let segments = baseSegments;
     if (window.FakeDrop && fakeDrops.length) {
       try {
@@ -624,6 +638,15 @@
         else fakeDropError = fakeDropError || 'Fake Drop refinement returned a non-contiguous timeline; base segmentation retained';
       } catch (error) {
         fakeDropError = error && error.message ? error.message : String(error);
+      }
+    }
+    if (window.DropEvolution && (dropEvolution.entries.length || dropEvolution.fakeouts.length)) {
+      try {
+        const refined = window.DropEvolution.refineSegments(segments, dropEvolution, duration);
+        if (hasContinuousCoverage(refined, duration)) segments = refined;
+        else fakeDropError = fakeDropError || 'Drop-evolution refinement returned a non-contiguous timeline; previous segmentation retained';
+      } catch (error) {
+        fakeDropError = fakeDropError || (error && error.message ? error.message : String(error));
       }
     }
     const boundaries = selected.map(b => ({
@@ -643,10 +666,14 @@
         { time: event.realDropStart, type: 'real_drop_after_fakeout', confidence: event.confidence }
       );
     }
+    for (const event of dropEvolution.entries || []) {
+      boundaries.push({ time: event.time, type: 'gradual_drop_entry', confidence: event.confidence });
+    }
     boundaries.sort((a, b) => a.time - b.time);
     const microEvents = [
       ...detectMicroEvents(bins, baseSegments),
-      ...fakeDrops
+      ...fakeDrops,
+      ...(dropEvolution.entries || [])
     ].sort((a, b) => a.time - b.time);
     const continuous = hasContinuousCoverage(segments, duration);
 
@@ -657,10 +684,14 @@
       boundaries,
       microEvents,
       fakeDrops,
+      dropEvolution,
       bins,
       diagnostics: {
         continuous,
         fakeDropCount: fakeDrops.length,
+        gradualDropEntryCount: (dropEvolution.entries || []).length,
+        fakeoutSequenceCount: (dropEvolution.fakeouts || []).length,
+        dropEvolutionDiagnostics: dropEvolution.diagnostics,
         fakeDropError,
         coverage: Number((segments.reduce((sum, s) => sum + s.end - s.start, 0)).toFixed(4)),
         duration: Number(duration.toFixed(4)),
