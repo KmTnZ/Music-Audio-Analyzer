@@ -94,3 +94,15 @@ assert.equal(abruptResult.entries.length, 1, 'one sustained abrupt Drop should c
 assert.equal(abruptResult.entries[0].type, 'sustained_drop_entry_candidate');
 assert.equal(abruptResult.fakeouts.length, 2, 'multiple fakeouts should link to the same abrupt Drop');
 assert.ok(Math.abs(abruptResult.entries[0].time - 24) < 1.5);
+
+const rapidFakeouts = makeFrames(60, t => {
+  if (t >= 10 && t < 11) return profile(0.76, 0.78, 0.12);
+  if (t >= 11 && t < 13) return profile(0.10, 0.07, 0.01);
+  if (t >= 13 && t < 14) return profile(0.70, 0.72, 0.11);
+  if (t >= 14 && t < 17) return profile(0.10, 0.06, 0.01);
+  if (t >= 24 && t < 50) return profile(0.78, 0.82, 0.06);
+  return profile(0.16, 0.12, 0.02);
+});
+const rapidResult = engine.analyze(rapidFakeouts, 60, 150);
+assert.equal(rapidResult.fakeouts.length, 2, 'rapid but separate fakeouts must not be merged into one long gesture');
+assert.ok(rapidResult.fakeouts[1].teaseStart - rapidResult.fakeouts[0].teaseStart >= 2);
