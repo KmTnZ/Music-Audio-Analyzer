@@ -88,3 +88,11 @@ canvas{width:100%;display:block;background:#0b101a;border:1px solid #202a3d;bord
  .source-actions{gap:7px}
  .source-actions .button{flex:1;min-width:135px}
 }
+
+/* Live Fake Drop parameter tuning */
+.tuning-panel{padding:14px;border:1px solid #3b365f;border-radius:12px;background:linear-gradient(145deg,#17172a,#101725)}
+.tuning-summary{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:8px 0 12px;color:var(--muted);font-size:10px}.tuning-summary strong{color:#d8d0ff;font-variant-numeric:tabular-nums}
+.tuning-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 16px}
+.tuning-control{min-width:0;padding:9px 10px;border:1px solid #2b3349;border-radius:9px;background:#0d1420}
+.tuning-control-head{display:flex;justify-content:space-between;gap:8px;align-items:center}.tuning-control label{font-size:11px;color:#dce3f4}.tuning-control output{font-size:11px;color:#c3baff;font-variant-numeric:tabular-nums}.tuning-control input{display:block;margin:7px 0 3px}.tuning-control small{display:block;color:#8795ad;font-size:9px;line-height:1.45}
+@media(max-width:650px){.tuning-controls{grid-template-columns:1fr}.tuning-panel .section-heading{align-items:flex-start}.tuning-panel .button-row{width:100%}.tuning-panel .button-row .button{flex:1}}
