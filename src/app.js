@@ -103,7 +103,7 @@ function renderSegmentStyles(a){
   metrics.textContent='Bass '+Math.round((f.bassRatio||0)*100)+'% · Air '+Math.round((f.airRatio||0)*100)+'% · Centroid '+Math.round(f.centroid||0)+' Hz · Flux '+Number(f.flux||0).toFixed(3)+' · Flatness '+Number(f.flatness||0).toFixed(3);
   const tonal=document.createElement('p');tonal.className='segment-style-metrics';
   const tp=p.tonalProfile||{};
-  tonal.textContent=tp.available===false?'Chroma：暂无有效数据':tp.dominantPitchClass?'Chroma 重心 '+tp.dominantPitchClass+' · 集中度 '+Math.round((tp.concentration||0)*100)+'% · 稳定度 '+Math.round((tp.stability||0)*100)+'%':'Chroma：尚未分析';
+  tonal.textContent=tp.available===false?'Chroma：暂无有效数据':tp.dominantPitchClass?'Chroma 重心 '+tp.dominantPitchClass+' · 集中度 '+Math.round((tp.concentration||0)*100)+'% · 稳定度 '+Math.round((tp.stability||0)*100)+'%'+(tp.estimatedKey?' · 调性候选 '+tp.estimatedKey.label+'（'+tp.estimatedKey.strength+'，r='+tp.estimatedKey.correlation+'）':' · 调性候选不足'):'Chroma：尚未分析';
 
   const evidence=document.createElement('p');evidence.className='segment-style-evidence';
   evidence.textContent=(p.evidence||[]).join('；')||'暂无足够的差异化声学证据';
