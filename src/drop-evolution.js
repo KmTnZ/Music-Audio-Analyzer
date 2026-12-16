@@ -117,7 +117,7 @@
     if (!entries.length || bins.length < 20) return [];
     const results = [];
     const maxLead = Math.min(24, Math.max(14, bpm > 0 ? 60 / bpm * 64 : 20));
-    const preN = Math.max(3, Math.round(1.5 / step));
+    const preN = Math.max(6, Math.round(4.5 / step));
     const attackN = Math.max(2, Math.round(1 / step));
     const collapseN = Math.max(2, Math.round(1 / step));
 
