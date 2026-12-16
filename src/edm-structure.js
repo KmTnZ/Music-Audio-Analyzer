@@ -588,9 +588,15 @@
     const { normalized } = buildFeatureMatrix(bins);
     const candidates = detectBoundaries(bins, normalized, duration, Number(analysis.bpm) || 0, binSeconds);
     const selected = selectGlobalBoundaries(bins, normalized, candidates, binSeconds);
-    const segments = ensureContinuousCoverage(
+    const baseSegments = ensureContinuousCoverage(
       classifyIntervals(bins, selected, duration, Number(analysis.bpm) || 0, binSeconds), duration
     );
+    const fakeDrops = window.FakeDrop
+      ? window.FakeDrop.detect(analysis.frames || [], duration, Number(analysis.bpm) || 0)
+      : [];
+    const segments = window.FakeDrop
+      ? window.FakeDrop.splitSegments(baseSegments, fakeDrops, duration)
+      : baseSegments;
     const boundaries = selected.map(b => ({
       time: b.time,
       index: b.index,
@@ -601,7 +607,18 @@
       gridAligned: !!b.gridAligned,
       rampStart: !!b.rampStart
     }));
-    const microEvents = detectMicroEvents(bins, segments);
+    for (const event of fakeDrops) {
+      boundaries.push(
+        { time: event.teaseStart, type: 'fake_drop_start', confidence: event.confidence },
+        { time: event.collapseTime, type: 'fakeout_collapse', confidence: event.confidence },
+        { time: event.realDropStart, type: 'real_drop_after_fakeout', confidence: event.confidence }
+      );
+    }
+    boundaries.sort((a, b) => a.time - b.time);
+    const microEvents = [
+      ...detectMicroEvents(bins, baseSegments),
+      ...fakeDrops
+    ].sort((a, b) => a.time - b.time);
     const continuous = segments.length > 0 && Math.abs(segments[0].start) < EPS &&
       Math.abs(segments[segments.length - 1].end - duration) < EPS &&
       segments.every((s, i) => s.end > s.start && (i === 0 || Math.abs(segments[i - 1].end - s.start) < EPS));
@@ -612,9 +629,11 @@
       segments,
       boundaries,
       microEvents,
+      fakeDrops,
       bins,
       diagnostics: {
         continuous,
+        fakeDropCount: fakeDrops.length,
         coverage: Number((segments.reduce((sum, s) => sum + s.end - s.start, 0)).toFixed(4)),
         duration: Number(duration.toFixed(4)),
         candidateBoundaryCount: candidates.length,
