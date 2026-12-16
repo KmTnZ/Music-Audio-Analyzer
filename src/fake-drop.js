@@ -298,14 +298,35 @@
       }
       const refinedTease = averageWindow(windows, refinedTeaseIndex, collapseIndex);
       const refinedTeaseDuration = (collapseIndex - refinedTeaseIndex) * step;
-      const teaseToDropLow = ratio(realDrop.lowAbs, refinedTease.lowAbs);
-      const bassDifference = realDrop.bassShare - refinedTease.bassShare;
-      const colourSimilarityToReal = colourSimilarity(refinedTease, realDrop);
-      const colourDistance = spectralColourDistance(refinedTease, realDrop);
+      // Compare the teaser with the *front edge* of the real Drop, not its
+      // whole-section average: later A/B variations can otherwise dilute the
+      // exact contrast that distinguishes a fakeout from the true Drop.
+      const realDropFront = averageWindow(
+        windows, realDropIndex, Math.min(windows.length, realDropIndex + Math.round(3 / step))
+      );
+      // Also retain the tail of the immediately preceding breakdown/build-up as
+      // local context. This helps locate a genuine change rather than comparing
+      // two unrelated sections several bars apart.
+      const preDropTail = averageWindow(
+        windows, Math.max(0, refinedTeaseIndex - Math.round(3 / step)), refinedTeaseIndex
+      );
+      const comparisonDrop = realDropFront.count >= 6 ? realDropFront : realDrop;
+      const teaseToDropLow = ratio(comparisonDrop.lowAbs, refinedTease.lowAbs);
+      const bassDifference = comparisonDrop.bassShare - refinedTease.bassShare;
+      const colourSimilarityToReal = colourSimilarity(refinedTease, comparisonDrop);
+      const colourDistance = spectralColourDistance(refinedTease, comparisonDrop);
+      const preTailColourDistance = preDropTail.count >= 4
+        ? spectralColourDistance(refinedTease, preDropTail) : 0;
+      const frontVsTailDistance = preDropTail.count >= 4
+        ? spectralColourDistance(comparisonDrop, preDropTail) : 0;
       const teaseIsPartial = teaseToDropLow >= 1.12 || bassDifference >= 0.075;
-      const colourShift = colourDistance >= 0.16;
+      // The following Drop-front contrast is the primary cue. A contrast between
+      // the pre-drop tail and the Drop front strengthens localization, but is not
+      // mandatory because some tracks transition gradually.
+      const colourShift = colourDistance >= 0.16 ||
+        (colourDistance >= 0.13 && frontVsTailDistance >= 0.18);
       const shortTruncatedHit = refinedTeaseDuration <= 1.75 &&
-        collapseCues >= 2 && realDrop.bassShare >= tease.bassShare * 0.96;
+        collapseCues >= 2 && comparisonDrop.bassShare >= tease.bassShare * 0.96;
 
       // Track the teaser's spectral identity through later active material. In a
       // multi-variation Drop (A/B/A/B/C...), a teaser motif that returns later is
@@ -356,7 +377,8 @@
           buildPresent ? '前段存在铺垫 / 张力上升' : '假释放前存在明显的短时攻击',
           '出现短暂的 Drop-like 能量 / 频谱 / 起音变化',
           '假释放后低频与整体能量明显撤回',
-          colourShift ? '假释放与真实 Drop 的频谱色彩存在明显差异' : '短暂释放被快速截断，后续出现更持续的 Drop',
+          colourShift ? '假释放与真正 Drop 前端的音色 / 频谱存在明显差异' : '短暂释放被快速截断，后续出现更持续的 Drop',
+          preDropTail.count >= 4 ? '同时参考了紧邻的 Breakdown / Build-up 后半段，避免脱离局部上下文比较' : '前置上下文不足，主要依据真正 Drop 前端进行比较',
           uniqueFirstVariation ? '前段首个变奏未在后续活跃段落中重复（弱支持证据）' : (recurrence.recurs ? '前段音色特征在后续变奏中再次出现（仅作弱反证，不否定 Fake Drop）' : '后续变奏重复性证据不足，不影响主要音色判断'),
           '随后出现持续的低频与能量重新进入'
         ],
@@ -380,7 +402,11 @@
           spectralColourSimilarity: round(colourSimilarityToReal, 3),
           spectralColourDistance: round(colourDistance, 3),
           spectralBandDistance: round(1 - colourSimilarityToReal, 3),
-          spectralTextureDistance: round(textureDistance(refinedTease, realDrop), 3),
+          spectralTextureDistance: round(textureDistance(refinedTease, comparisonDrop), 3),
+          dropFrontColourDistance: round(colourDistance, 3),
+          preDropTailColourDistance: round(preTailColourDistance, 3),
+          dropFrontVsPreTailDistance: round(frontVsTailDistance, 3),
+          comparedDropFrontSeconds: round(comparisonDrop.count * step, 2),
           laterMotifSimilarity: recurrence.maxSimilarity,
           laterMotifComparisons: recurrence.comparisons,
           laterVariationChanges: recurrence.variationChanges,
