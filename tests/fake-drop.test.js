@@ -125,6 +125,19 @@ const miniEvents = detector.detect(mini.frames, mini.duration, mini.bpm);
 assert.equal(miniEvents.length, 1, 'short mini-drop fakeout should also be detected');
 assert.equal(miniEvents[0].pattern, 'short_mini_drop_then_gap');
 
+const recurringVariation = createTrack('filtered-fake');
+for (const frame of recurringVariation.frames) {
+  if (frame.t >= 42 && frame.t < 48) {
+    Object.assign(frame, {
+      rms: 0.70, low: 0.65, mid: 0.80, high: 0.80,
+      sub: 0.08, bass: 0.12, lowMid: 0.25,
+      highMid: 0.60, air: 0.50, flux: 0.09
+    });
+  }
+}
+assert.equal(detector.detect(recurringVariation.frames, recurringVariation.duration, recurringVariation.bpm).length, 0,
+  'a teaser motif that returns later as a Drop variation must not be labelled fakeout');
+
 const plainBreak = createTrack('plain-break');
 assert.equal(detector.detect(plainBreak.frames, plainBreak.duration, plainBreak.bpm).length, 0,
   'ordinary pre-drop break without a preceding drop-like attack must not be called a fakeout');
