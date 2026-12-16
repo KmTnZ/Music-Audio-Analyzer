@@ -609,9 +609,13 @@
     // Fake Drop is an optional refinement layer. A failure in this detector must
     // never erase the primary full-track segmentation or prevent the timeline rendering.
     let fakeDrops = [], fakeDropError = null;
-    if (window.FakeDrop) {
+    const detector = (() => {
+      try { return localStorage.getItem('music-analyzer.experimental-fake-drop.v1') === 'true' && window.FakeDropExperimental ? window.FakeDropExperimental : window.FakeDrop; }
+      catch (_) { return window.FakeDrop; }
+    })();
+    if (detector) {
       try {
-        fakeDrops = window.FakeDrop.detect(analysis.frames || [], duration, Number(analysis.bpm) || 0, fakeDropSettings) || [];
+        fakeDrops = detector.detect(analysis.frames || [], duration, Number(analysis.bpm) || 0, fakeDropSettings) || [];
       } catch (error) {
         fakeDropError = error && error.message ? error.message : String(error);
       }
@@ -643,9 +647,9 @@
       fakeDrops = fakeDrops.filter(event => (Number(event.confidence) || 0) >= Number(fakeDropSettings.confidenceMin));
     }
     let segments = baseSegments;
-    if (window.FakeDrop && fakeDrops.length) {
+    if (detector && fakeDrops.length) {
       try {
-        const refined = window.FakeDrop.splitSegments(baseSegments, fakeDrops, duration);
+        const refined = detector.splitSegments(baseSegments, fakeDrops, duration);
         if (hasContinuousCoverage(refined, duration)) segments = refined;
         else fakeDropError = fakeDropError || 'Fake Drop refinement returned a non-contiguous timeline; base segmentation retained';
       } catch (error) {
