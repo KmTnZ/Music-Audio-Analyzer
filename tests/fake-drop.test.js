@@ -213,3 +213,18 @@ console.log(JSON.stringify({
   falsePositiveBreakEvents: 0,
   splitSections: split.map(segment => ({ type: segment.type, start: segment.start, end: segment.end }))
 }, null, 2));
+
+const chainedFakeoutSegments = detector.splitSegments(
+  [{ start: 0, end: 50, type: 'build', label: 'Build-up', confidence: 0.6, evidence: [] }],
+  [
+    { teaseStart: 10, collapseTime: 12, realDropStart: 30, confidence: 0.7, pattern: 'first' },
+    { teaseStart: 20, collapseTime: 22, realDropStart: 30, confidence: 0.75, pattern: 'second' }
+  ],
+  50
+);
+assert.ok(chainedFakeoutSegments.some(s => s.start === 10 && s.end === 12 && s.type === 'fake_drop'),
+  'the first teaser must remain a Fake Drop');
+assert.ok(chainedFakeoutSegments.some(s => s.start === 20 && s.end === 22 && s.type === 'fake_drop'),
+  'a later teaser must not be swallowed by the earlier event pullback');
+assert.ok(chainedFakeoutSegments.some(s => s.start === 12 && s.end === 20 && s.type === 'fakeout_gap'),
+  'the interval between two teasers should remain a pullback');
