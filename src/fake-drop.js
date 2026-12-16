@@ -18,6 +18,7 @@
     const count = Math.max(1, Math.ceil(duration / step));
     const windows = Array.from({ length: count }, () => ({
       n: 0, rms: 0, low: 0, mid: 0, high: 0, sub: 0, bass: 0,
+      lowMid: 0, highMid: 0, air: 0,
       lowAbs: 0, midAbs: 0, highAbs: 0, bassShare: 0, flux: 0
     }));
 
@@ -44,6 +45,9 @@
       target.high += high;
       target.sub += sub;
       target.bass += bass;
+      target.lowMid += lowMid;
+      target.highMid += highMid;
+      target.air += air;
       target.lowAbs += rms * (low || Math.sqrt(sub * sub + bass * bass));
       target.midAbs += rms * mid;
       target.highAbs += rms * (high || Math.sqrt(highMid * highMid + air * air));
@@ -54,7 +58,7 @@
     return windows.map((window, index) => {
       const n = Math.max(1, window.n);
       const result = { t: index * step, n };
-      for (const key of ['rms', 'low', 'mid', 'high', 'sub', 'bass',
+      for (const key of ['rms', 'low', 'mid', 'high', 'sub', 'bass', 'lowMid', 'highMid', 'air',
         'lowAbs', 'midAbs', 'highAbs', 'bassShare', 'flux']) {
         result[key] = window[key] / n;
       }
@@ -68,11 +72,51 @@
 
   function averageWindow(windows, start, end) {
     const selected = windows.slice(Math.max(0, start), Math.min(windows.length, end));
-    const keys = ['rms', 'low', 'mid', 'high', 'sub', 'bass', 'lowAbs',
+    const keys = ['rms', 'low', 'mid', 'high', 'sub', 'bass', 'lowMid', 'highMid', 'air', 'lowAbs',
       'midAbs', 'highAbs', 'bassShare', 'flux', 'teaseActivity'];
     const result = { count: selected.length };
     for (const key of keys) result[key] = mean(selected.map(item => item[key]));
     return result;
+  }
+
+
+  // Compare spectral "colour", not just loudness. Normalizing band energy makes
+  // a quiet filtered teaser comparable with a louder full Drop.
+  function spectralColour(profile) {
+    const values = [profile.sub, profile.bass, profile.lowMid, profile.mid, profile.highMid, profile.air]
+      .map(value => Math.max(0, Number(value) || 0));
+    const total = Math.sqrt(values.reduce((sum, value) => sum + value * value, 0)) || 1;
+    return values.map(value => value / total);
+  }
+
+  function colourSimilarity(a, b) {
+    const x = spectralColour(a), y = spectralColour(b);
+    return clamp(x.reduce((sum, value, index) => sum + value * y[index], 0), 0, 1);
+  }
+
+  function laterMotifRecurrence(windows, teaser, fromIndex, step, bpm) {
+    const beat = bpm > 0 ? 60 / bpm : 0.4;
+    const motifLength = Math.max(4, Math.round(clamp(beat * 4, 1.0, 2.0) / step));
+    const hop = Math.max(1, Math.round(beat * 2 / step));
+    const end = Math.min(windows.length - motifLength, fromIndex + Math.round(24 / step));
+    let maxSimilarity = 0, comparisons = 0, activeVariants = 0, previous = null;
+    for (let i = fromIndex; i <= end; i += hop) {
+      const sample = averageWindow(windows, i, i + motifLength);
+      if (sample.count < motifLength * 0.65) continue;
+      // Only compare against later full-band / low-end-active material, not breaks.
+      if (sample.lowAbs < teaser.lowAbs * 0.72 || sample.rms < teaser.rms * 0.62) continue;
+      const similarity = colourSimilarity(teaser, sample);
+      maxSimilarity = Math.max(maxSimilarity, similarity);
+      comparisons++;
+      if (previous !== null && Math.abs(similarity - previous) > 0.10) activeVariants++;
+      previous = similarity;
+    }
+    return {
+      maxSimilarity: round(maxSimilarity, 3),
+      comparisons,
+      variationChanges: activeVariants,
+      recurs: comparisons > 0 && maxSimilarity >= 0.90
+    };
   }
 
   function detect(frames, duration, bpm = 0) {
@@ -229,24 +273,38 @@
       const refinedTeaseDuration = (collapseIndex - refinedTeaseIndex) * step;
       const teaseToDropLow = ratio(realDrop.lowAbs, refinedTease.lowAbs);
       const bassDifference = realDrop.bassShare - refinedTease.bassShare;
+      const colourSimilarityToReal = colourSimilarity(refinedTease, realDrop);
+      const colourDistance = 1 - colourSimilarityToReal;
       const teaseIsPartial = teaseToDropLow >= 1.12 || bassDifference >= 0.075;
+      const colourShift = colourDistance >= 0.16;
       const shortTruncatedHit = refinedTeaseDuration <= 1.75 &&
         collapseCues >= 2 && realDrop.bassShare >= tease.bassShare * 0.96;
 
-      // A short full-band hit can also be a fakeout, but only when it is cut off
-      // quickly and followed by a more persistent return. Longer full-energy sections
-      // are treated as possible staged drops, not automatically called fakeouts.
-      if (!teaseIsPartial && !shortTruncatedHit) continue;
+      // Track the teaser's spectral identity through later active material. In a
+      // multi-variation Drop (A/B/A/B/C...), a teaser motif that returns later is
+      // evidence for a genuine Drop variation, not a fakeout. A non-recurring first
+      // variation is only a weak supporting cue, never sufficient on its own.
+      const recurrence = laterMotifRecurrence(
+        windows, refinedTease, realDropIndex + Math.round(2 / step), step, bpm
+      );
+      const uniqueFirstVariation = recurrence.comparisons >= 3 && !recurrence.recurs;
+
+      // Require a perceptible colour shift OR a clearly truncated short hit.
+      // A loudness dip by itself is not enough to split a real Drop into Fake Drop.
+      if (!teaseIsPartial && !colourShift && !shortTruncatedHit) continue;
+      if (recurrence.recurs && !teaseIsPartial && !shortTruncatedHit) continue;
       if (!buildPresent && attackCues < 3) continue;
 
       const buildScore = clamp((Math.max(buildRmsRise - 1, buildFluxRise - 1) - 0.04) / 0.45);
       const attackScore = clamp((attackCues - 1) / 2);
       const collapseScore = clamp((1 - rmsRetreat) * 0.70 + (1 - lowRetreat) * 0.30);
       const recoveryScore = clamp((lowRecoveryRatio(realDrop, gap) - 1.2) / 1.7);
-      const partialScore = teaseIsPartial ? 1 : 0.55;
+      const partialScore = teaseIsPartial ? 1 : (colourShift ? 0.82 : 0.55);
+      const motifScore = uniqueFirstVariation ? 0.06 : 0;
+      const variationPenalty = recurrence.recurs ? 0.14 : 0;
       const confidence = clamp(
         0.38 + 0.10 * buildScore + 0.16 * attackScore +
-        0.18 * collapseScore + 0.18 * recoveryScore + 0.10 * partialScore,
+        0.18 * collapseScore + 0.18 * recoveryScore + 0.10 * partialScore + motifScore - variationPenalty,
         0.35, 0.86
       );
       if (confidence < 0.57) continue;
@@ -270,6 +328,8 @@
           buildPresent ? '前段存在铺垫 / 张力上升' : '假释放前存在明显的短时攻击',
           '出现短暂的 Drop-like 能量 / 频谱 / 起音变化',
           '假释放后低频与整体能量明显撤回',
+          colourShift ? '假释放与真实 Drop 的频谱色彩存在明显差异' : '短暂释放被快速截断，后续出现更持续的 Drop',
+          uniqueFirstVariation ? '前段首个变奏未在后续活跃段落中重复（弱支持证据）' : '未将后续变奏差异单独作为 Fake Drop 依据',
           '随后出现持续的低频与能量重新进入'
         ],
         features: {
@@ -289,6 +349,12 @@
           gapFluxRatio: round(fluxRetreat, 3),
           realDropLowRecovery: round(ratio(realDrop.lowAbs, gap.lowAbs), 3),
           realDropVsTeaseLow: round(teaseToDropLow, 3),
+          spectralColourSimilarity: round(colourSimilarityToReal, 3),
+          spectralColourDistance: round(colourDistance, 3),
+          laterMotifSimilarity: recurrence.maxSimilarity,
+          laterMotifComparisons: recurrence.comparisons,
+          laterVariationChanges: recurrence.variationChanges,
+          firstVariationNotRepeated: uniqueFirstVariation,
           realDropBassShare: round(realDrop.bassShare, 3),
           teaseBassShare: round(tease.bassShare, 3),
           realDropSustainRatio: round(ratio(sustained.lowAbs, realDrop.lowAbs), 3)
