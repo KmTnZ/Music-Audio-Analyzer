@@ -292,7 +292,7 @@
       // Require a perceptible colour shift OR a clearly truncated short hit.
       // A loudness dip by itself is not enough to split a real Drop into Fake Drop.
       if (!teaseIsPartial && !colourShift && !shortTruncatedHit) continue;
-      if (recurrence.recurs && !teaseIsPartial && !shortTruncatedHit) continue;
+      if (recurrence.recurs) continue;
       if (!buildPresent && attackCues < 3) continue;
 
       const buildScore = clamp((Math.max(buildRmsRise - 1, buildFluxRise - 1) - 0.04) / 0.45);
