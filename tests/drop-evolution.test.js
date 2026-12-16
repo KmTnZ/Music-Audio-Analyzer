@@ -106,3 +106,17 @@ const rapidFakeouts = makeFrames(60, t => {
 const rapidResult = engine.analyze(rapidFakeouts, 60, 150);
 assert.equal(rapidResult.fakeouts.length, 2, 'rapid but separate fakeouts must not be merged into one long gesture');
 assert.ok(rapidResult.fakeouts[1].teaseStart - rapidResult.fakeouts[0].teaseStart >= 2);
+
+const repeatedEntries = engine.refineSegments(
+  [{ start: 0, end: 80, type: 'main', label: 'Main', confidence: 0.5, evidence: [] }],
+  { entries: [
+    { time: 20, type: 'sustained_drop_entry_candidate', confidence: 0.66, evidence: ['first sustained return'] },
+    { time: 48, type: 'gradual_drop_entry_candidate', confidence: 0.78, evidence: ['later gradual return'] }
+  ], fakeouts: [] },
+  80
+);
+const firstDropPart = repeatedEntries.find(x => x.start === 20);
+const laterDropPart = repeatedEntries.find(x => x.start === 48);
+assert.ok(firstDropPart && laterDropPart, 'each entry in one long macro segment must create its own boundary');
+assert.equal(firstDropPart.dropEntryTime, 20, 'the first Drop interval must retain its own entry evidence');
+assert.equal(laterDropPart.dropEntryTime, 48, 'the later Drop interval must use the latest entry, not the strongest earlier one');
