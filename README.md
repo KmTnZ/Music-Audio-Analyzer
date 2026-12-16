@@ -48,10 +48,12 @@ Each structurally segmented interval now receives its own acoustic style profile
 - Low-end balance (Sub / Bass), mid-band and upper-band / Air share.
 - Spectral brightness (centroid and rolloff), spectral flatness, and short-term spectral motion (flux).
 - Track-relative ranks for the descriptors, so a heavily mastered track is not automatically treated as stylistically brighter or heavier.
-- Chroma pitch-class concentration and within-segment stability, computed from each audio frame. This is a tonal-color clue, **not** key, chord, or melody transcription.
+- Chroma pitch-class concentration and within-segment stability, computed from each audio frame, plus a cautious Krumhansl–Schmuckler / Krumhansl–Kessler 24-key profile hypothesis per segment. The key output includes correlation and top-candidate margin; it is **not** a calibrated probability or verified key/chord/melody transcription.
 - Per-segment onset-candidate density and evidence notes, with reduced confidence for very short sections.
 
 The interface presents a separate profile card for every section. The optional DeepSeek request now receives these per-section profiles and is instructed to interpret each part independently while distinguishing measured values from hypotheses. Raw audio remains in the browser; only the structured analysis payload is sent when the user explicitly configures and runs the optional API request.
+
+The tonal hypothesis uses the Krumhansl–Schmuckler approach: correlate the segment's 12-bin pitch-class summary with transposed major/minor key profiles. This follows the tonal-hierarchy template-matching method described by Krumhansl and Kessler; short, noisy, detuned, or percussion-heavy electronic passages can still mislead the estimate. See [Krumhansl, *A key-finding algorithm based on tonal hierarchies*](https://doi.org/10.1093/acprof:oso/9780195148367.003.0004).
 
 The current profiles are interpretable acoustic descriptions (for example, low-end-dominant, bright/high-frequency-extended, noisy/rough-textured, or spectrally stable). They are **not** pretrained microgenre probabilities. The app does not claim that a segment is definitively Riddim, Color Bass, or Melodic Dubstep from bass ratio or brightness alone.
 
