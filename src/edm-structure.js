@@ -676,7 +676,11 @@
       );
     }
     for (const event of dropEvolution.entries || []) {
-      boundaries.push({ time: event.time, type: 'gradual_drop_entry', confidence: event.confidence });
+      boundaries.push({
+        time: event.time,
+        type: event.type === 'gradual_drop_entry_candidate' ? 'gradual_drop_entry' : 'sustained_drop_entry',
+        confidence: event.confidence
+      });
     }
     boundaries.sort((a, b) => a.time - b.time);
     const microEvents = [
@@ -698,7 +702,8 @@
       diagnostics: {
         continuous,
         fakeDropCount: fakeDrops.length,
-        gradualDropEntryCount: (dropEvolution.entries || []).length,
+        gradualDropEntryCount: (dropEvolution.entries || []).filter(x => x.type === 'gradual_drop_entry_candidate').length,
+        sustainedDropEntryCount: (dropEvolution.entries || []).filter(x => x.type === 'sustained_drop_entry_candidate').length,
         fakeoutSequenceCount: (dropEvolution.fakeouts || []).length,
         dropEvolutionDiagnostics: dropEvolution.diagnostics,
         fakeDropError,
