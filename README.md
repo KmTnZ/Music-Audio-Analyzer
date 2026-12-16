@@ -15,6 +15,7 @@ https://kmtnz.github.io/Music-Audio-Analyzer/
 - Segments the **entire track** into adjacent, non-overlapping intervals from 0 seconds to the exact audio duration.
 - Shows candidate Intro, Build-up, Drop, Breakdown, Outro and Main-groove sections with evidence and conservative confidence estimates.
 - Detects possible within-Drop spectral switches as separate micro-events.
+- Detects candidate Fake Drop / fakeout sequences and splits the timeline into a short tease, pullback gap, and later sustained real Drop.
 - Exports analysis data as JSON and a readable TXT report.
 - Offers optional DeepSeek text interpretation. Only derived analysis features and the user's prompt are sent to the configured endpoint; the raw audio stays local.
 
@@ -30,6 +31,29 @@ The structure pass is a transparent DSP system rather than a claim of pretrained
 6. Context-aware interval labeling and a final continuity pass that enforces exact coverage: the first segment starts at 0, each segment ends where the next begins, and the last segment ends at the audio duration.
 
 A high-energy interval is not automatically a Drop. Drop candidates require a combination of relative energy and low-frequency / bass evidence. Likewise, low energy alone is not enough to identify every Breakdown. Labels are hypotheses to be checked by listening. Confidence values represent heuristic evidence strength, not calibrated probabilities.
+
+## Fake Drop / fakeout detection
+
+The dedicated fakeout pass uses 0.25-second analysis windows so a brief teaser is not averaged away by the coarser whole-track structure bins. It looks for a **sequence**, not a single loudness threshold:
+
+1. A buildup / tension context or another short lead-in.
+2. A sharp, drop-like attack supported by at least two cues (RMS, mid/high-band energy, spectral flux).
+3. A short-lived teaser followed by a clear energy and/or low-end pullback.
+4. A later, persistent re-entry of low-frequency energy and bass balance, confirming where the real Drop begins.
+
+When the sequence is supported, the timeline receives three adjacent intervals: `fake_drop` (the teaser), `fakeout_gap` (the pullback / pre-drop break), and `drop` (the sustained real Drop). The detector also reports the three boundary times and evidence ratios. This preserves the full-track invariant: no gaps or overlapping intervals are introduced.
+
+The distinction from an ordinary **pre-drop break** is deliberate. A pre-drop break can be a brief interruption near the end of a buildup, without a preceding drop-like false landing. The detector therefore requires a distinct attack before the pullback. A short mini-drop that is cut off can also qualify when a more sustained Drop follows. A longer first bass re-entry that continues developing rather than withdrawing is not automatically labelled a fakeout; it may be a staged / two-stage drop.
+
+The detector is an interpretable heuristic, not a pretrained Fake Drop classifier. Its confidence is evidence strength, not a calibrated probability. It should be checked against real Dubstep / Riddim / Color Bass examples; very short, heavily distorted, tempo-changing, or unusually mixed passages may remain ambiguous.
+
+Research and community references informing this pass:
+
+- [Grosz et al. (2025), *An outline of the narrative grammar of electronic dance music*](https://doi.org/10.1177/10298649251321709) — distinguishes the punctual drop from the sustained core section and describes a pre-drop break as a separate transition.
+- [Zehren, Alunno & Bientinesi (2024), *Interpretability of Methods for Switch Point Detection in Electronic Dance Music*](https://www.mdpi.com/2624-6120/5/4/36) — studies interactions among energy novelty, timbre, drum-onset activity and harmony rather than relying on amplitude alone.
+- [Yadati et al. (2014), *Detecting Drops in Electronic Dance Music*](https://archives.ismir.net/ismir2014/2014_ISMIR_Proceedings.pdf) — uses a two-stage candidate-boundary and content-classification approach with spectrogram, MFCC and rhythm evidence.
+- [Fakeout Drop production overview (Dec 11, 2026)](https://djjeffdesantis.com/fakeout-drop/) — describes the practical build → fake → gap → real-drop pattern and the contrast between a filtered / low-end-reduced tease and the full low-end return. This is a producer tutorial, not a peer-reviewed detector.
+- [MZehren / Automix](https://github.com/MZehren/Automix) — an open-source DJ cue-in analysis project referenced by the 2024 switch-point study. Its older Python / Madmom-based setup is not imported into this browser app; only its task framing and feature rationale are used as references.
 
 ## Mature algorithm references
 
@@ -74,12 +98,14 @@ Run the deterministic synthetic regression tests with Node.js:
 
 ```bash
 node --check src/app.js
+node --check src/fake-drop.js
 node --check src/edm-structure.js
 node tests/edm-structure.test.js
 node tests/segment-style.test.js
+node tests/fake-drop.test.js
 ```
 
-The tests cover exact timeline continuity, stable-track false-boundary resistance, and recognition of broad high-/low-energy structural changes. Synthetic tests validate engineering invariants; they do not replace listening tests or evaluation on a manually annotated real-world EDM dataset.
+The tests cover exact timeline continuity, stable-track false-boundary resistance, broad high-/low-energy structure, filtered and mini-drop fakeouts, and the negative case of a normal pre-drop break without a preceding fake landing. Synthetic tests validate engineering invariants; they do not replace listening tests or evaluation on a manually annotated real-world EDM dataset.
 
 ## Run locally
 
