@@ -1,49 +1,62 @@
-# AI Music Analyzer
+# Music Audio Analyzer
 
-A free, browser-based analyzer focused on electronic music, especially Dubstep, Riddim, Color Bass and Melodic Dubstep.
+A free, local-first browser analyzer focused on electronic music: Dubstep, Riddim, Color Bass, Melodic Dubstep and related styles.
 
 ## Live demo
+
 https://kmtnz.github.io/Music-Audio-Analyzer/
 
+## What it does
+
+- Decodes and analyzes audio locally in the browser. The source audio is not uploaded.
+- Draws a waveform, synchronized playback cursor and multi-band energy plots.
+- Measures RMS, tempo/onset cues, spectral centroid, spectral flux, spectral flatness, spectral rolloff and zero-crossing rate.
+- Extracts six frequency regions: Sub, Bass, Low-mid, Mid, High-mid and Air. Stereo channel energy is retained for RMS while a downmixed signal is used for spectral descriptors.
+- Segments the **entire track** into adjacent, non-overlapping intervals from 0 seconds to the exact audio duration.
+- Shows candidate Intro, Build-up, Drop, Breakdown, Outro and Main-groove sections with evidence and conservative confidence estimates.
+- Detects possible within-Drop spectral switches as separate micro-events.
+- Exports analysis data as JSON and a readable TXT report.
+- Offers optional DeepSeek text interpretation. Only derived analysis features and the user's prompt are sent to the configured endpoint; the raw audio stays local.
+
+## Structure engine v2.0
+
+The structure pass is a transparent DSP system rather than a claim of pretrained AI classification. It combines:
+
+1. Robust feature aggregation and normalization using median / MAD statistics.
+2. A multi-feature self-similarity matrix built from energy, frequency-band balance, spectral shape and onset-related descriptors.
+3. Multi-scale Foote-style checkerboard novelty to propose structural boundaries.
+4. Sustained-ramp cues for gradual Build-ups, with beat / phrase alignment used only as weak supporting evidence.
+5. Non-maximum suppression followed by penalized global change-point dynamic programming. This selects a coherent set of boundaries instead of accepting every local peak.
+6. Context-aware interval labeling and a final continuity pass that enforces exact coverage: the first segment starts at 0, each segment ends where the next begins, and the last segment ends at the audio duration.
+
+A high-energy interval is not automatically a Drop. Drop candidates require a combination of relative energy and low-frequency / bass evidence. Likewise, low energy alone is not enough to identify every Breakdown. Labels are hypotheses to be checked by listening. Confidence values represent heuristic evidence strength, not calibrated probabilities.
+
+## Mature algorithm references
+
+- [librosa recurrence matrix](https://librosa.org/doc/latest/generated/librosa.segment.recurrence_matrix.html) — self-similarity / recurrence representations for music structure.
+- [librosa recurrence-based novelty](https://librosa.org/doc/latest/generated/librosa.segment.recurrence_to_lag.html) and [Foote novelty implementation](https://librosa.org/doc/latest/_modules/librosa/segment.html) — novelty from local structure in a self-similarity representation.
+- [MSAF: Music Structure Analysis Framework](https://github.com/urinieto/msaf) — established framework for music structure segmentation, algorithms, features and evaluation.
+- [Essentia.js](https://github.com/MTG/essentia.js) — WebAssembly-based audio analysis for browser environments; a potential optional advanced backend.
+- [MERT (ICLR 2024)](https://openreview.net/forum?id=w3YZC8rQd1) — self-supervised music understanding model; a possible future embedding/classification backend, not currently bundled or run by this static app.
+
+The current engine uses interpretable browser-side signal processing and does **not** download or execute MERT / Essentia pretrained weights. This avoids a hidden remote dependency and keeps the basic analyzer free and local-first. A future learned-model path should be optional, size-conscious and evaluated against manually annotated EDM tracks before claiming better accuracy.
+
+## Validation
+
+Run the deterministic synthetic regression tests with Node.js:
+
+```bash
+node --check src/app.js
+node --check src/edm-structure.js
+node tests/edm-structure.test.js
+```
+
+The tests cover exact timeline continuity, stable-track false-boundary resistance, and recognition of broad high-/low-energy structural changes. Synthetic tests validate engineering invariants; they do not replace listening tests or evaluation on a manually annotated real-world EDM dataset.
+
 ## Run locally
-Open `index.html` in a modern browser. No build step or paid hosting is required.
 
-## Features
-- Local audio decoding and playback; audio files are not uploaded.
-- Waveform and low/mid/high energy visualization.
-- RMS, spectral centroid, spectral flux and onset candidates. Tempo estimation uses an onset-strength autocorrelation approach; the displayed confidence is a signal-strength indicator, not a guarantee of the true musical tempo.
-- Adaptive high-/low-energy regions and energy-transition candidates. These are acoustic observations, not confirmed song sections: a high-energy region is not automatically a Drop, and a low-energy region is not automatically a Breakdown.
-- Optional DeepSeek report generation. Enter your own API key; requests go directly from your browser to DeepSeek and may be blocked by browser CORS policy.
-- Export analysis data as JSON and a readable report as TXT.
-
-## Analysis notes
-Measured features, detected events and semantic guesses must be treated separately. The section detector is heuristic and cannot reliably identify every fake drop, mid-drop switch, bass patch or sound-design technique. Always verify candidates by listening.
-
-## Privacy
-Audio is processed locally in your browser. If you use the optional AI report, only the derived analysis summary and your prompt are sent to the configured DeepSeek endpoint; the audio itself is not uploaded.
+Open `index.html` in a modern browser. No build step, paid hosting or server is required.
 
 ## GitHub Pages
-The included workflow publishes the static site automatically when changes are pushed to `main`. One-time setup: open **Settings → Pages** and set **Build and deployment → Source** to **GitHub Actions**. The workflow then publishes automatically on every push to `main`.
 
-
-## Algorithm references
-- [librosa onset strength](https://librosa.org/doc/latest/generated/librosa.onset.onset_strength.html) and [dynamic-programming beat tracking](https://librosa.org/doc/latest/generated/librosa.beat.beat_track.html): onset envelope, tempo autocorrelation and beat selection provide the reference model for rhythm analysis.
-- [Essentia.js](https://github.com/MTG/essentia.js): a WebAssembly-based browser audio-analysis toolkit with rhythm, spectral and machine-learning algorithms. It is a candidate for a future optional advanced engine; this build does not claim to run Essentia models yet.
-
-## Playback visualization
-The waveform, energy plot and section timeline share a synchronized vertical playhead. Clicking a chart seeks the audio to that time.
-
-
-## EDM-focused structure engine (v1.0)
-- Added a dedicated multi-feature structure pass over local frame features: RMS energy, low/mid/high band balance, spectral centroid and positive spectral flux.
-- Detects candidate arrangement boundaries using multi-feature novelty and robust median/MAD thresholds, with beat-grid proximity used only as weak supporting evidence.
-- Classifies intervals as Intro, Build-up, Drop/high-energy, Breakdown, Outro or mixed arrangement candidates. Labels remain hypotheses, not ground truth.
-- Every segment includes supporting evidence, relative acoustic descriptors and a conservative confidence estimate. The optional AI report receives these richer segment annotations.
-- This is a heuristic DSP upgrade, not a pretrained EDM classifier. A future trained model should be evaluated against manually annotated EDM datasets before being described as AI-accurate.
-
-
-## EDM microstructure update (v1.1)
-- Adds a conservative within-Drop switch candidate pass. It looks for sustained high-energy regions whose low/mid/high-band balance and spectral profile change across a local boundary.
-- Detects possible Build-up → Drop transitions when adjacent interval candidates support that interpretation.
-- Displays mid-band energy alongside RMS, low-band and high-band curves, and adds timecoded micro-event candidates to the event list.
-- These cues can suggest a Drop A/B switch, but cannot prove a specific bass patch, sound source or musical phrase. The detector deliberately reports candidates with limited confidence.
+The included workflow publishes the static site from `main`. In the repository, set **Settings → Pages → Build and deployment → Source** to **GitHub Actions** once. Subsequent pushes to `main` trigger deployment automatically.
