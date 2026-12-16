@@ -94,7 +94,7 @@
     // Keep both the teaser and the pullback-to-real-drop interval phrase-bounded.
     const maxTeaseSeconds = bpm > 0 ? clamp((60 / bpm) * 8, 1.5, 4.0) : 3.5;
     const maxTeaseWindows = Math.round(maxTeaseSeconds / step);
-    const maxRealDropDelay = bpm > 0 ? clamp((60 / bpm) * 8, 1.25, 4.0) : 3.5;
+    const maxRealDropDelay = bpm > 0 ? clamp((60 / bpm) * 10, 1.5, 4.5) : 4.0;
     const realSearchWindows = Math.round(maxRealDropDelay / step);
     const candidates = [];
 
