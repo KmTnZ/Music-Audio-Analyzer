@@ -16,6 +16,7 @@
   <script src="./src/app.js" defer></script>
 </head>
 <body>
+<a class="skip-link" href="#main-content">跳转到主要内容</a>
 <header class="site-header">
   <a class="brand" href="./" aria-label="Music Audio Analyzer home"><span class="brand-mark">♫</span><span><strong>Music Audio Analyzer</strong><small>Local audio intelligence workspace</small></span></a>
   <div class="header-actions">
@@ -24,27 +25,26 @@
     <input id="jsonFile" type="file" accept="application/json,.json" hidden>
   </div>
 </header>
-<main class="app-shell">
+<main id="main-content" class="app-shell">
   <div class="workspace">
     <div class="main-column">
       <section class="panel">
         <div class="panel-heading"><div><p class="eyebrow">01 / SOURCE</p><h1>音频工作台</h1></div><span id="engineState" class="status-pill">等待音频</span></div>
-        <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="选择或拖入音频">
+        <div id="dropzone" class="dropzone">
           <div class="upload-icon">↑</div><strong>拖入音频文件，或点击选择</strong>
           <p>MP3 · WAV · FLAC · M4A · OGG · AAC（取决于浏览器解码支持）</p>
           <div class="source-actions"><button id="chooseBtn" class="button button-primary" type="button">上传 / 选择音频</button><button id="openLibraryBtn" class="button" type="button">从 Library 选择</button></div>
           <input id="audioFile" type="file" accept="audio/*" hidden>
         </div>
         <div class="file-meta"><strong id="fileName">尚未载入音频</strong><span id="fileDuration"></span><span id="fileSize"></span></div>
-        <section id="libraryDialog" class="library-dialog hidden" role="dialog" aria-modal="true" aria-labelledby="libraryTitle">
-          <div class="library-backdrop" data-close-library></div>
+        <dialog id="libraryDialog" class="library-dialog" aria-labelledby="libraryTitle">
           <div class="library-card">
             <div class="library-heading"><div><p class="eyebrow">LOCAL AUDIO COLLECTION</p><h2 id="libraryTitle">Audio Library <span id="libraryCount" class="library-count">0</span></h2><p id="libraryStorage" class="subtle">文件仅保存在当前浏览器和设备中</p></div><button id="closeLibraryBtn" class="button library-close" type="button" aria-label="关闭 Library">×</button></div>
             <div class="library-toolbar"><span class="subtle">上传的音频会自动加入 Library 并开始分析</span><button id="clearLibraryBtn" class="button button-danger" type="button">清空 Library</button></div>
             <div id="libraryList" class="library-list"><p class="empty-hint">正在读取本地音频库…</p></div>
             <p class="library-footnote">IndexedDB 本地存储 · 不会上传原始音频 · 清除浏览器网站数据可能同时删除这些文件</p>
           </div>
-        </section>
+        </dialog>
         <audio id="audio" preload="metadata"></audio>
         <div class="player">
           <button id="playBtn" class="play-button" disabled aria-label="播放或暂停">▶</button>
@@ -61,7 +61,7 @@
         </div>
         <div class="chart-section"><div class="section-heading compact"><h2>能量与频段变化</h2><span class="subtle">基于原始混音</span></div><canvas id="energy" class="chart" width="1200" height="220"></canvas><div class="legend"><span><i class="swatch purple"></i>RMS</span><span><i class="swatch teal"></i>低频</span><span><i class="swatch" style="background:#5b9dff"></i>中频</span><span><i class="swatch amber"></i>高频</span></div></div>
         <div class="chart-section"><div class="section-heading compact"><h2>全曲连续分段</h2><span class="subtle">从 0 秒覆盖至总时长 · 无重叠 / 无空隙</span></div><div id="timeline" class="timeline"><span class="empty-hint">分析后按 Intro / Build-up / Drop / Breakdown 等结构连续覆盖全曲</span></div><div class="legend"><span><i class="swatch purple"></i>能量转折候选</span><span><i class="swatch red"></i>高能量 / 可能的 Drop</span><span><i class="swatch teal"></i>低能量 / 可能的 Breakdown</span></div></div>
-        <section class="chart-section tuning-panel"><div class="section-heading compact"><div><h2>Fake Drop 参数调节</h2><span class="subtle">拖动滑块后，分段与事件会自动重新计算</span></div><div class="button-row"><button id="clearFakeDropSettings" class="button button-danger" type="button">Clear</button><button id="exportFakeDropSettings" class="button button-primary" type="button">Export JSON</button></div></div><div class="tuning-summary"><span>本地自动保存</span><span>当前候选数：<strong id="fakeDropCandidateCount">—</strong></span></div><div id="fakeDropControls" class="tuning-controls"></div><p id="fakeDropTuningStatus" class="status-line" role="status" aria-live="polite">参数保存在当前浏览器中</p></section>
+        <section class="chart-section tuning-panel"><div class="section-heading compact"><div><h2>Fake Drop 参数调节</h2><span class="subtle">拖动滑块后，分段与事件会自动重新计算</span></div><div class="button-row"><button id="clearFakeDropSettings" class="button" type="button">恢复默认</button><button id="exportFakeDropSettings" class="button button-primary" type="button">复制 JSON</button></div></div><div class="tuning-summary"><span><i class="save-indicator" aria-hidden="true"></i>参数自动保存在此设备</span><span>Fake Drop 候选 <strong id="fakeDropCandidateCount">—</strong></span></div><div id="fakeDropControls" class="tuning-controls"></div><p id="fakeDropTuningStatus" class="status-line" role="status" aria-live="polite">参数保存在当前浏览器中</p></section>
         <div class="chart-section"><h2>检测事件与候选段落</h2><div id="events" class="event-list empty-hint">尚未分析</div>
         <div class="chart-section segment-style-section">
           <div class="section-heading compact"><h2>逐段风格画像</h2><span class="subtle">每个区间独立分析 · 声学证据优先</span></div>
