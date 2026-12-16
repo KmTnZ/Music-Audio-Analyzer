@@ -120,3 +120,12 @@ const laterDropPart = repeatedEntries.find(x => x.start === 48);
 assert.ok(firstDropPart && laterDropPart, 'each entry in one long macro segment must create its own boundary');
 assert.equal(firstDropPart.dropEntryTime, 20, 'the first Drop interval must retain its own entry evidence');
 assert.equal(laterDropPart.dropEntryTime, 48, 'the later Drop interval must use the latest entry, not the strongest earlier one');
+
+const separatedSustainedRuns = makeFrames(70, t => {
+  if (t >= 10 && t < 16) return profile(0.74, 0.78, 0.08);
+  if (t >= 18 && t < 48) return profile(0.78, 0.82, 0.06);
+  return profile(0.13, 0.09, 0.01);
+});
+const separatedRunsResult = engine.analyze(separatedSustainedRuns, 70, 150);
+assert.ok(separatedRunsResult.entries.length >= 2,
+  'a multi-second pullback must split two sustained low-end runs instead of bridging them into one Drop');
