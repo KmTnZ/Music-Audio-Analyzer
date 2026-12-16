@@ -108,6 +108,16 @@
         (lateBuild.highAbs > earlyBuild.highAbs * 1.12 && lateBuild.flux >= earlyBuild.flux);
 
       // Measure the first drop-like gesture over a compact attack window.
+      const immediatePre = averageWindow(windows, i - 2, i);
+      const immediateAttack = averageWindow(windows, i, i + 2);
+      const impulseRms = ratio(immediateAttack.rms, immediatePre.rms);
+      const impulseHigh = ratio(immediateAttack.highAbs, immediatePre.highAbs);
+      const impulseMid = ratio(immediateAttack.midAbs, immediatePre.midAbs);
+      const impulseFlux = ratio(immediateAttack.flux, immediatePre.flux);
+      const sharpImpulse = impulseRms >= 1.22 || impulseFlux >= 2.40 ||
+        (impulseHigh >= 1.30 && impulseMid >= 1.30);
+      if (!sharpImpulse) continue;
+
       const teaseAttack = averageWindow(windows, i, i + 4);
       if (!teaseAttack.count) continue;
       const attackRms = ratio(teaseAttack.rms, pre.rms);
@@ -225,6 +235,10 @@
         features: {
           buildRmsRise: round(buildRmsRise, 3),
           buildFluxRise: round(buildFluxRise, 3),
+          impulseRmsRatio: round(impulseRms, 3),
+          impulseHighRatio: round(impulseHigh, 3),
+          impulseMidRatio: round(impulseMid, 3),
+          impulseFluxRatio: round(impulseFlux, 3),
           attackRmsRatio: round(attackRms, 3),
           attackHighRatio: round(attackHigh, 3),
           attackMidRatio: round(attackMid, 3),
