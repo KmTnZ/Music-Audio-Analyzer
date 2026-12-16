@@ -1,10 +1,59 @@
 (()=>{'use strict';
 const $=id=>document.getElementById(id);
-const state={file:null,buffer:null,analysis:null,tracks:[],cancel:false,progress:null};
+const state={file:null,buffer:null,analysis:null,tracks:[],cancel:false,progress:null,libraryId:null,loadToken:0};
 const audio=$('audio'),fileInput=$('audioFile'),drop=$('dropzone');
 const fmt=s=>{if(!Number.isFinite(s))return'—';const m=Math.floor(s/60),sec=Math.floor(s%60);return String(m).padStart(2,'0')+':'+String(sec).padStart(2,'0')};
 const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
 function status(msg){$('generalStatus').textContent=msg}
+
+function formatBytes(bytes){if(!Number.isFinite(bytes)||bytes<0)return'—';if(bytes<1024)return bytes+' B';if(bytes<1048576)return(bytes/1024).toFixed(1)+' KB';return(bytes/1048576).toFixed(1)+' MB'}
+function closeLibrary(){$('libraryDialog').classList.add('hidden')}
+async function refreshLibrary(){
+ if(!window.AudioLibrary){$('libraryList').textContent='当前浏览器无法启用本地 Library';return}
+ try{
+  const records=await window.AudioLibrary.list();
+  $('libraryCount').textContent=String(records.length);
+  const host=$('libraryList');host.innerHTML='';
+  if(!records.length){const empty=document.createElement('div');empty.className='library-empty';empty.textContent='Library 还是空的。上传音频后会自动保存在这里。';host.appendChild(empty)}
+  records.forEach(record=>{
+   const item=document.createElement('article');item.className='library-item';
+   const icon=document.createElement('span');icon.className='library-file-icon';icon.textContent='♫';
+   const info=document.createElement('div');info.className='library-file-info';
+   const name=document.createElement('strong');name.className='library-file-name';name.textContent=record.name;
+   const meta=document.createElement('span');meta.className='library-file-meta';
+   const date=new Date(record.addedAt).toLocaleDateString();
+   const duration=Number.isFinite(record.duration)?' · '+fmt(record.duration):'';
+   const analyzed=record.analyzedAt?' · 已解析'+(record.bpm?' · '+record.bpm+' BPM':''):' · 尚未解析';
+   meta.textContent=formatBytes(record.size)+duration+' · 添加于 '+date+analyzed;
+   info.append(name,meta);
+   const actions=document.createElement('div');actions.className='library-item-actions';
+   const load=document.createElement('button');load.className='button button-primary';load.type='button';load.textContent='载入';
+   load.addEventListener('click',async()=>{
+    try{
+     const full=await window.AudioLibrary.get(record.id);
+     if(!full?.blob)throw new Error('Library 中找不到音频数据');
+     let file;
+     try{file=new File([full.blob],full.name,{type:full.type||full.blob.type,lastModified:full.lastModified||Date.now()})}
+     catch(_){file=full.blob;Object.defineProperty(file,'name',{value:full.name,configurable:true});}
+     closeLibrary();await loadFile(file,{libraryId:record.id});
+    }catch(error){status('Library 载入失败：'+error.message)}
+   });
+   const remove=document.createElement('button');remove.className='button button-danger';remove.type='button';remove.textContent='删除';
+   remove.addEventListener('click',async()=>{
+    if(!window.confirm('从本地 Library 删除「'+record.name+'」？不会删除当前已经载入的音频。'))return;
+    try{await window.AudioLibrary.remove(record.id);if(state.libraryId===record.id)state.libraryId=null;await refreshLibrary();status('已从 Library 删除：'+record.name)}
+    catch(error){status('删除失败：'+error.message)}
+   });
+   actions.append(load,remove);item.append(icon,info,actions);host.appendChild(item);
+  });
+  if(navigator.storage&&navigator.storage.estimate){
+   const estimate=await navigator.storage.estimate();
+   const used=Number(estimate.usage)||0;
+   $('libraryStorage').textContent='保存在当前浏览器和设备 · 已使用约 '+formatBytes(used)+'（包含本网站其他本地数据）';
+  }else $('libraryStorage').textContent='文件仅保存在当前浏览器和设备中';
+ }catch(error){$('libraryList').textContent='读取 Library 失败：'+error.message}
+}
+async function openLibrary(){$('libraryDialog').classList.remove('hidden');await refreshLibrary()}
 function ensureProgress(){
  if($('analysisProgress'))return;
  const box=document.createElement('section');box.id='analysisProgress';box.className='analysis-progress hidden';box.setAttribute('role','status');box.setAttribute('aria-live','polite');
@@ -112,18 +161,56 @@ function renderSegmentStyles(a){
   card.append(top,title,tags,metrics,tonal,evidence,confidence,note);host.appendChild(card);
  });
 }
-function renderResults(a){$('tempo').textContent=a.bpm||'—';$('tempoConfidence').textContent=a.bpm?(a.tempoConfidence>=.55?'较明显的节奏周期':'节奏周期较弱'):'未检测到稳定节奏';$('tempo').title='基于起音强度自相关估计；置信程度 '+Math.round((a.tempoConfidence||0)*100)+'%。复杂切分与半拍/双倍速度可能造成歧义。';$('durationMetric').textContent=a.duration.toFixed(1);$('rms').textContent=a.avgRms.toFixed(3);$('dyn').textContent=a.dynamicRangeDb.toFixed(1);drawEnergy(a.frames);const t=$('timeline');t.innerHTML='';a.segments.forEach(s=>{const el=document.createElement('button');el.className='segment '+s.type;el.style.left=s.start/a.duration*100+'%';el.style.width=(s.end-s.start)/a.duration*100+'%';el.style.background=({intro:'#4776b8',build:'#6557b6',drop:'#a64760',break:'#287e79',outro:'#4776b8',main:'#46546d',fake_drop:'#e39a3b',fakeout_gap:'#8e7652'})[s.type];el.title=s.label+' · '+fmt(s.start)+'–'+fmt(s.end)+' · relative contrast '+Math.round(s.confidence*100)+'%';el.innerHTML='<span>'+s.label+'</span>';el.addEventListener('click',()=>{seekTo(s.start);audio.play().catch(()=>{})});t.appendChild(el)});ensureTimelinePlayhead();updatePlayheads();renderSegmentStyles(a);$('events').innerHTML='';const merged=[...(a.structure?.microEvents||[]),...a.events.slice(0,18).map(e=>({...e,label:'Onset candidate',confidence:e.confidence||.35}))].sort((x,y)=>x.time-y.time);merged.slice(0,32).forEach(e=>{const row=document.createElement('div');row.className='event-row';const title=document.createElement('span');title.textContent=e.label||'Event candidate';const detail=document.createElement('span');detail.className='event-details';detail.textContent=e.type==='fake_drop_candidate'?fmt(e.teaseStart)+' tease → '+fmt(e.collapseTime)+' cut → '+fmt(e.realDropStart)+' real Drop · '+Math.round((e.confidence||0)*100)+'%':fmt(e.time)+' · '+Math.round((e.confidence||0)*100)+'%';row.append(title,detail);row.addEventListener('click',()=>{seekTo(e.time);audio.play().catch(()=>{})});$('events').appendChild(row)});$('results')?.classList.remove('hidden');$('aiBtn').disabled=false;$('addTrackBtn').disabled=false;$('downloadReportBtn').disabled=false}
-async function loadFile(file){if(!file)return;state.file=file;state.analysis=null;$('fileName').textContent=file.name;$('fileDuration').textContent='Decoding…';$('fileSize').textContent=(file.size/1048576).toFixed(2)+' MB';audio.src=URL.createObjectURL(file);$('playBtn').disabled=false;$('seek').disabled=false;$('analyzeBtn').disabled=true;$('addTrackBtn').disabled=true;$('aiBtn').disabled=true;try{state.buffer=await decode(file);$('fileDuration').textContent=fmt(state.buffer.duration);$('durationMetric').textContent=state.buffer.duration.toFixed(1);drawWave(state.buffer);$('analyzeBtn').disabled=false;$('engineState').textContent='音频已载入';status('音频已就绪，可以开始分析')}catch(e){status('音频解码失败：'+e.message);$('engineState').textContent='解码失败'}}
-async function runAnalysis(){if(!state.buffer)return;state.cancel=false;$('analyzeBtn').disabled=true;$('engineState').textContent='分析中';ensureProgress();progress(2,'Preparing audio','Reading decoded audio buffer','Initializing');try{await yieldUI();const a=await analyze(state.buffer);if(state.cancel)throw Error('Analysis cancelled.');if(window.EDMStructure){const edm=window.EDMStructure.analyze(a);a.segments=edm.segments;a.structure=edm;}if(window.SegmentStyle){progress(97,'Building segment style profiles','Comparing each section against the full-track acoustic baseline','Segment style analysis');a.segmentStyles=window.SegmentStyle.analyze(a.segments,a.structure,a);}state.analysis=a;renderResults(a);progress(100,'Analysis complete','Your local feature extraction is ready','Complete');$('engineState').textContent='分析完成';status('分析完成 · '+a.frameCount.toLocaleString()+' frames processed');await new Promise(r=>setTimeout(r,650));hideProgress()}catch(e){hideProgress();status(e.message==='Analysis cancelled.'?'分析已取消':'分析失败：'+e.message);$('engineState').textContent='等待分析'}finally{$('analyzeBtn').disabled=!state.buffer}}
+function renderResults(a){if(!Array.isArray(a.segments)||!a.segments.length)a.segments=[{start:0,end:a.duration,type:'main',label:'Full-track fallback · structure unavailable',confidence:.2,evidence:['结构分段引擎未返回有效区间；当前显示全曲连续兜底区间']}];$('tempo').textContent=a.bpm||'—';$('tempoConfidence').textContent=a.bpm?(a.tempoConfidence>=.55?'较明显的节奏周期':'节奏周期较弱'):'未检测到稳定节奏';$('tempo').title='基于起音强度自相关估计；置信程度 '+Math.round((a.tempoConfidence||0)*100)+'%。复杂切分与半拍/双倍速度可能造成歧义。';$('durationMetric').textContent=a.duration.toFixed(1);$('rms').textContent=a.avgRms.toFixed(3);$('dyn').textContent=a.dynamicRangeDb.toFixed(1);drawEnergy(a.frames);const t=$('timeline');t.innerHTML='';a.segments.forEach(s=>{const el=document.createElement('button');el.className='segment '+s.type;el.style.left=s.start/a.duration*100+'%';el.style.width=(s.end-s.start)/a.duration*100+'%';el.style.background=({intro:'#4776b8',build:'#6557b6',drop:'#a64760',break:'#287e79',outro:'#4776b8',main:'#46546d',fake_drop:'#e39a3b',fakeout_gap:'#8e7652'})[s.type];el.title=s.label+' · '+fmt(s.start)+'–'+fmt(s.end)+' · relative contrast '+Math.round(s.confidence*100)+'%';el.innerHTML='<span>'+s.label+'</span>';el.addEventListener('click',()=>{seekTo(s.start);audio.play().catch(()=>{})});t.appendChild(el)});ensureTimelinePlayhead();updatePlayheads();renderSegmentStyles(a);$('events').innerHTML='';const merged=[...(a.structure?.microEvents||[]),...a.events.slice(0,18).map(e=>({...e,label:'Onset candidate',confidence:e.confidence||.35}))].sort((x,y)=>x.time-y.time);merged.slice(0,32).forEach(e=>{const row=document.createElement('div');row.className='event-row';const title=document.createElement('span');title.textContent=e.label||'Event candidate';const detail=document.createElement('span');detail.className='event-details';detail.textContent=e.type==='fake_drop_candidate'?fmt(e.teaseStart)+' tease → '+fmt(e.collapseTime)+' cut → '+fmt(e.realDropStart)+' real Drop · '+Math.round((e.confidence||0)*100)+'%':fmt(e.time)+' · '+Math.round((e.confidence||0)*100)+'%';row.append(title,detail);row.addEventListener('click',()=>{seekTo(e.time);audio.play().catch(()=>{})});$('events').appendChild(row)});$('results')?.classList.remove('hidden');$('aiBtn').disabled=false;$('addTrackBtn').disabled=false;$('downloadReportBtn').disabled=false}
+async function loadFile(file,options={}){
+ if(!file)return;
+ const token=++state.loadToken;
+ state.file=file;state.analysis=null;state.libraryId=options.libraryId||null;
+ $('fileName').textContent=file.name||'Untitled audio';$('fileDuration').textContent='Decoding…';$('fileSize').textContent=formatBytes(file.size);
+ audio.src=URL.createObjectURL(file);$('playBtn').disabled=false;$('seek').disabled=false;$('analyzeBtn').disabled=true;$('addTrackBtn').disabled=true;$('aiBtn').disabled=true;
+ let libraryWarning='';
+ try{
+  if(options.saveToLibrary&&window.AudioLibrary){
+   try{const saved=await window.AudioLibrary.add(file);state.libraryId=saved.id;await refreshLibrary()}
+   catch(error){libraryWarning='（未能保存到本地 Library：'+error.message+'）'}
+  }
+  const decoded=await decode(file);if(token!==state.loadToken)return;state.buffer=decoded;
+  $('fileDuration').textContent=fmt(state.buffer.duration);$('durationMetric').textContent=state.buffer.duration.toFixed(1);drawWave(state.buffer);
+  $('analyzeBtn').disabled=false;$('engineState').textContent='自动分析中';status('音频已载入，正在自动解析…'+libraryWarning);
+  await runAnalysis();
+ }catch(error){if(token!==state.loadToken)return;status('音频解码失败：'+error.message);$('engineState').textContent='解码失败'}
+}
+async function runAnalysis(){
+ if(!state.buffer)return;
+ state.cancel=false;$('analyzeBtn').disabled=true;$('engineState').textContent='分析中';ensureProgress();progress(2,'Preparing audio','Reading decoded audio buffer','Initializing');
+ try{
+  await yieldUI();const a=await analyze(state.buffer);if(state.cancel)throw Error('Analysis cancelled.');
+  let structureWarning='';
+  if(window.EDMStructure){
+   try{
+    const edm=window.EDMStructure.analyze(a);a.structure=edm;
+    if(Array.isArray(edm.segments)&&edm.segments.length)a.segments=edm.segments;
+    else{a.segments=[{start:0,end:a.duration,type:'main',label:'Full-track fallback · no section boundaries',confidence:.2,evidence:['结构引擎未返回有效分段']}];structureWarning='结构引擎未返回有效分段，已显示全曲兜底区间'}
+   }catch(error){a.segments=[{start:0,end:a.duration,type:'main',label:'Full-track fallback · structure error',confidence:.2,evidence:['结构分析异常：'+error.message]}];a.structure={microEvents:[],fakeDrops:[],diagnostics:{continuous:true,coverage:a.duration,duration:a.duration,error:error.message}};structureWarning='结构分析出现异常，已保留全曲连续显示：'+error.message}
+  }else{a.segments=[{start:0,end:a.duration,type:'main',label:'Full-track fallback · engine unavailable',confidence:.2,evidence:['EDM structure engine 未加载']}];a.structure={microEvents:[],fakeDrops:[],diagnostics:{continuous:true,coverage:a.duration,duration:a.duration}};structureWarning='结构分析模块未加载，已显示全曲兜底区间'}
+  if(window.SegmentStyle){progress(97,'Building segment style profiles','Comparing each section against the full-track acoustic baseline','Segment style analysis');a.segmentStyles=window.SegmentStyle.analyze(a.segments,a.structure,a);}
+  state.analysis=a;renderResults(a);progress(100,'Analysis complete','Your local feature extraction is ready','Complete');
+  $('engineState').textContent=structureWarning?'分析完成 · 分段降级':'分析完成';
+  status('分析完成 · '+a.frameCount.toLocaleString()+' frames processed'+(structureWarning?' · '+structureWarning:''));
+  if(state.libraryId&&window.AudioLibrary)window.AudioLibrary.update(state.libraryId,{duration:a.duration,bpm:a.bpm,segmentCount:a.segments.length,analyzedAt:Date.now()}).then(refreshLibrary).catch(()=>{});
+  await new Promise(resolve=>setTimeout(resolve,650));hideProgress();
+ }catch(error){hideProgress();status(error.message==='Analysis cancelled.'?'分析已取消':'分析失败：'+error.message);$('engineState').textContent='等待分析'}
+ finally{$('analyzeBtn').disabled=!state.buffer}
+}
 function download(name,data,type){const blob=new Blob([data],{type}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
-$('chooseBtn').addEventListener('click',()=>fileInput.click());drop.addEventListener('click',e=>{if(e.target.closest('button'))return;fileInput.click()});drop.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();fileInput.click()}});fileInput.addEventListener('change',e=>loadFile(e.target.files[0]));['dragenter','dragover'].forEach(n=>drop.addEventListener(n,e=>{e.preventDefault();drop.classList.add('drag')}));['dragleave','drop'].forEach(n=>drop.addEventListener(n,e=>{e.preventDefault();drop.classList.remove('drag')}));drop.addEventListener('drop',e=>loadFile(e.dataTransfer.files[0]));$('analyzeBtn').addEventListener('click',runAnalysis);
+$('chooseBtn').addEventListener('click',()=>fileInput.click());$('openLibraryBtn').addEventListener('click',openLibrary);$('closeLibraryBtn').addEventListener('click',closeLibrary);$('libraryDialog').addEventListener('click',event=>{if(event.target.hasAttribute('data-close-library'))closeLibrary()});document.addEventListener('keydown',event=>{if(event.key==='Escape')closeLibrary()});$('clearLibraryBtn').addEventListener('click',async()=>{if(!window.confirm('确定删除 Library 中的全部音频文件？此操作无法撤销。'))return;try{await window.AudioLibrary.clear();if(state.libraryId)state.libraryId=null;await refreshLibrary();status('本地 Library 已清空')}catch(error){status('清空 Library 失败：'+error.message)}});drop.addEventListener('click',e=>{if(e.target.closest('button'))return;fileInput.click()});drop.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();fileInput.click()}});fileInput.addEventListener('change',e=>{const file=e.target.files[0];if(file)loadFile(file,{saveToLibrary:true});fileInput.value=''});['dragenter','dragover'].forEach(n=>drop.addEventListener(n,e=>{e.preventDefault();drop.classList.add('drag')}));['dragleave','drop'].forEach(n=>drop.addEventListener(n,e=>{e.preventDefault();drop.classList.remove('drag')}));drop.addEventListener('drop',e=>{const file=e.dataTransfer.files[0];if(file)loadFile(file,{saveToLibrary:true})});$('analyzeBtn').addEventListener('click',runAnalysis);
 $('playBtn').addEventListener('click',()=>{if(audio.paused)audio.play();else audio.pause()});audio.addEventListener('play',()=>$('playBtn').textContent='Ⅱ');audio.addEventListener('pause',()=>$('playBtn').textContent='▶');audio.addEventListener('timeupdate',()=>{if(audio.duration){$('seek').value=audio.currentTime/audio.duration*1000;$('clock').textContent=fmt(audio.currentTime)+' / '+fmt(audio.duration)}updatePlayheads()});audio.addEventListener('seeked',updatePlayheads);audio.addEventListener('loadedmetadata',updatePlayheads);$('seek').addEventListener('input',()=>{if(audio.duration)seekTo(audio.value/1000*audio.duration)});
-$('clearBtn').addEventListener('click',()=>{audio.pause();audio.removeAttribute('src');audio.load();state.file=null;state.buffer=null;state.analysis=null;fileInput.value='';$('fileName').textContent='尚未载入音频';$('fileDuration').textContent='';$('fileSize').textContent='';$('analyzeBtn').disabled=true;$('playBtn').disabled=true;$('seek').disabled=true;$('engineState').textContent='等待音频';status('已清空当前音频')});
+$('clearBtn').addEventListener('click',()=>{audio.pause();audio.removeAttribute('src');audio.load();state.file=null;state.buffer=null;state.analysis=null;state.libraryId=null;state.loadToken++;fileInput.value='';$('fileName').textContent='尚未载入音频';$('fileDuration').textContent='';$('fileSize').textContent='';$('analyzeBtn').disabled=true;$('playBtn').disabled=true;$('seek').disabled=true;$('engineState').textContent='等待音频';status('已清空当前音频')});
 $('exportBtn').addEventListener('click',()=>{if(!state.analysis)return status('请先分析音频');download('music-analysis.json',JSON.stringify({file:state.file?.name,raw_features:{...state.analysis,frames:state.analysis.frames.slice(0,2000)},detected_events:state.analysis.events,semantic_candidates:state.analysis.segments,fake_drop_events:state.analysis.structure?.fakeDrops||[],segment_style_analysis:state.analysis.segmentStyles||null},null,2),'application/json')});
 $('importBtn').addEventListener('click',()=> $('jsonFile').click());$('jsonFile').addEventListener('change',async e=>{try{const j=JSON.parse(await e.target.files[0].text());status('JSON 已读取。导入结果用于查看/归档，不能替代原始音频重新计算。')}catch(err){status('JSON 导入失败：'+err.message)}});
 $('addTrackBtn').addEventListener('click',()=>{if(!state.analysis)return;state.tracks.push({name:state.file.name,bpm:state.analysis.bpm,rms:state.analysis.avgRms,dyn:state.analysis.dynamicRangeDb,onsetDensity:state.analysis.onsetDensity});$('tracklist').innerHTML=state.tracks.map(x=>'<div class="track-row"><span>'+x.name.replace(/[&<>"]/g,'')+'</span><span>'+x.bpm+' BPM</span></div>').join('');$('compareBtn').disabled=state.tracks.length<2});
 $('compareBtn').addEventListener('click',()=>{$('compareReport').textContent=JSON.stringify(state.tracks,null,2)+'\n\nCompare the measured descriptors above; a semantic synthesis model can be connected in a later version.'});
 $('downloadReportBtn').addEventListener('click',()=>{if(state.analysis)download('analysis-report.txt',JSON.stringify({file:state.file.name,summary:{bpm:state.analysis.bpm,duration:state.analysis.duration,averageRms:state.analysis.avgRms,dynamicRangeDb:state.analysis.dynamicRangeDb,onsetDensity:state.analysis.onsetDensity},candidates:state.analysis.segments,fakeDrops:state.analysis.structure?.fakeDrops||[],segmentStyles:state.analysis.segmentStyles||null},null,2),'text/plain')});
 $('aiBtn').addEventListener('click',async()=>{const key=$('apiKey').value.trim();if(!key)return $('aiStatus').textContent='请先填写 DeepSeek API Key';if(!state.analysis)return;$('aiBtn').disabled=true;$('aiStatus').textContent='正在请求 DeepSeek…';try{const payload={duration:state.analysis.duration,bpm:state.analysis.bpm,avgRms:state.analysis.avgRms,dynamicRangeDb:state.analysis.dynamicRangeDb,onsetDensity:state.analysis.onsetDensity,segments:state.analysis.segments,segment_style_profiles:state.analysis.segmentStyles?.segments||[],structure_boundaries:state.analysis.structure?.boundaries||[],segmentation_diagnostics:state.analysis.structure?.diagnostics||{},structure_events:state.analysis.structure?.microEvents||[],fake_drop_events:state.analysis.structure?.fakeDrops||[],events:state.analysis.events.slice(0,60)};const res=await fetch('https://api.deepseek.com/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},body:JSON.stringify({model:$('model').value,temperature:.3,messages:[{role:'system',content:'You are an electronic dance music arrangement analyst. Focus first on accurate time-based segmentation: Intro, Build-up, Pre-drop, Drop, Drop A/B or mid-drop switch, Breakdown, Bridge, Outro. Use supplied multi-feature interval evidence (RMS, Sub-bass, Bass, low-mid, mid, high-mid, air, spectral centroid, flux, flatness, rolloff and zero-crossing rate). Treat Foote-style self-similarity boundaries as candidate evidence; verify full-track coverage and do not invent boundaries from a beat grid. Also use energy trend, phrase alignment and within-Drop spectral changes. Distinguish measured facts from hypotheses. Never equate loudness alone with a Drop. A Drop hypothesis should be supported by multiple cues; a Build-up should show sustained rising tension/activity; a Breakdown should show a meaningful energy/texture release. For fake drops, distinguish a short drop-like tease followed by a clear energy/low-end pullback and a later sustained full-bass return from an ordinary pre-drop break. Use supplied fake_drop_events as candidate evidence, but do not call every brief energy dip a fakeout. Distinguish a filtered/partial tease, a short mini-drop that is cut off, and a two-stage real drop where bass stays present and the groove continues developing. Do not invent exact sound-design techniques, instruments, genre or section labels unsupported by the data. Analyze every supplied segment_style_profile independently: describe its low-end balance, brightness, spectral texture and motion; compare it with the rest of this track; and explicitly say when chroma, harmony or a trained genre model is missing. Treat descriptive acoustic tags as evidence, not proof of Riddim, Color Bass or Melodic Dubstep. Return a concise timecoded table with start/end, best label, confidence (low/medium/high), supporting evidence and uncertainty; then identify likely phrase/transition points and explain any ambiguous boundaries. Treat this browser DSP output as candidate evidence, not ground truth.'},{role:'user',content:'Analyze this electronic track. Focus: '+$('focus').value+'\nMeasured data and heuristic candidates:\n'+JSON.stringify(payload)}]})});if(!res.ok)throw Error('HTTP '+res.status+' — browser CORS or API configuration may block this request');const data=await res.json();$('aiReport').textContent=data.choices?.[0]?.message?.content||'No report returned';$('aiStatus').textContent='报告已生成'}catch(e){$('aiStatus').textContent='请求失败：'+e.message}finally{$('aiBtn').disabled=false}});
-ensureProgress();setupPlayheads();updatePlayheads();
+ensureProgress();setupPlayheads();updatePlayheads();refreshLibrary();
 })();
