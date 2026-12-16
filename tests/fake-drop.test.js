@@ -1,0 +1,150 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+
+global.window = {};
+require('../src/fake-drop.js');
+require('../src/edm-structure.js');
+
+const detector = global.window.FakeDrop;
+const structure = global.window.EDMStructure;
+assert.equal(typeof detector?.detect, 'function');
+assert.equal(typeof structure?.analyze, 'function');
+
+function createTrack(kind) {
+  const duration = 70;
+  const frames = [];
+  for (let t = 0; t < duration; t += 0.05) {
+    let feature = {
+      rms: 0.15, low: 0.40, mid: 0.40, high: 0.30,
+      sub: 0.20, bass: 0.20, lowMid: 0.20, highMid: 0.20,
+      air: 0.10, flux: 0.006
+    };
+
+    if (t >= 20 && t < 26) {
+      const x = (t - 20) / 6;
+      feature = {
+        rms: 0.15 + x * 0.33, low: 0.40 + x * 0.15,
+        mid: 0.40 + x * 0.15, high: 0.30 + x * 0.30,
+        sub: 0.20, bass: 0.22, lowMid: 0.20, highMid: 0.20,
+        air: 0.10, flux: 0.012 + x * 0.025
+      };
+    } else if (kind === 'filtered-fake' && t >= 26 && t < 29) {
+      feature = {
+        rms: 0.70, low: 0.65, mid: 0.80, high: 0.80,
+        sub: 0.08, bass: 0.12, lowMid: 0.25, highMid: 0.60,
+        air: 0.50, flux: 0.09
+      };
+    } else if (kind === 'mini-drop-fake' && t >= 26 && t < 27) {
+      feature = {
+        rms: 0.83, low: 0.90, mid: 0.40, high: 0.30,
+        sub: 0.50, bass: 0.50, lowMid: 0.20, highMid: 0.15,
+        air: 0.08, flux: 0.10
+      };
+    } else if ((kind === 'filtered-fake' || kind === 'plain-break') && t >= 29 && t < 30) {
+      feature = {
+        rms: kind === 'plain-break' ? 0.05 : 0.03,
+        low: 0.15, mid: 0.10, high: 0.10,
+        sub: 0.01, bass: 0.02, lowMid: 0.05, highMid: 0.05,
+        air: 0.03, flux: 0.002
+      };
+    } else if (kind === 'mini-drop-fake' && t >= 27 && t < 28) {
+      feature = {
+        rms: 0.03, low: 0.12, mid: 0.10, high: 0.08,
+        sub: 0.01, bass: 0.02, lowMid: 0.04, highMid: 0.04,
+        air: 0.02, flux: 0.001
+      };
+    } else if (kind === 'plain-break' && t >= 26 && t < 29) {
+      feature = {
+        rms: 0.05, low: 0.15, mid: 0.20, high: 0.10,
+        sub: 0.02, bass: 0.03, lowMid: 0.05, highMid: 0.05,
+        air: 0.03, flux: 0.002
+      };
+    } else if (kind === 'mini-drop-fake' && t >= 28 && t < 31) {
+      const x = (t - 28) / 3;
+      feature = {
+        rms: 0.08 + x * 0.38, low: 0.25 + x * 0.40,
+        mid: 0.30 + x * 0.10, high: 0.25 + x * 0.12,
+        sub: 0.05 + x * 0.25, bass: 0.10 + x * 0.25,
+        lowMid: 0.15, highMid: 0.20, air: 0.10, flux: 0.01 + x * 0.02
+      };
+    } else if (t >= 30 && t < 33 && kind !== 'mini-drop-fake') {
+      const x = (t - 30) / 3;
+      feature = {
+        rms: 0.08 + x * 0.38, low: 0.25 + x * 0.40,
+        mid: 0.30 + x * 0.10, high: 0.25 + x * 0.12,
+        sub: 0.05 + x * 0.25, bass: 0.10 + x * 0.25,
+        lowMid: 0.15, highMid: 0.20, air: 0.10, flux: 0.01 + x * 0.02
+      };
+    } else if ((kind === 'filtered-fake' || kind === 'plain-break') && t >= 33 && t < 60) {
+      feature = {
+        rms: 0.85, low: 0.90, mid: 0.35, high: 0.30,
+        sub: 0.50, bass: 0.50, lowMid: 0.20, highMid: 0.15,
+        air: 0.08, flux: 0.06
+      };
+    } else if (kind === 'mini-drop-fake' && t >= 31 && t < 60) {
+      feature = {
+        rms: 0.85, low: 0.90, mid: 0.35, high: 0.30,
+        sub: 0.50, bass: 0.50, lowMid: 0.20, highMid: 0.15,
+        air: 0.08, flux: 0.06
+      };
+    } else if (t >= 60) {
+      feature = {
+        rms: 0.12, low: 0.25, mid: 0.30, high: 0.20,
+        sub: 0.05, bass: 0.08, lowMid: 0.20, highMid: 0.10,
+        air: 0.05, flux: 0.005
+      };
+    }
+    frames.push({ t, ...feature });
+  }
+  return { duration, bpm: 150, frames };
+}
+
+const filtered = createTrack('filtered-fake');
+const filteredEvents = detector.detect(filtered.frames, filtered.duration, filtered.bpm);
+assert.equal(filteredEvents.length, 1, 'filtered fakeout should be detected once');
+const filteredEvent = filteredEvents[0];
+assert.ok(Math.abs(filteredEvent.teaseStart - 26) < 1.0, 'tease should be localized near its actual attack');
+assert.ok(Math.abs(filteredEvent.collapseTime - 29) < 0.8, 'pullback should be localized');
+assert.ok(Math.abs(filteredEvent.realDropStart - 33) < 1.0, 'real drop should be found after the gap');
+assert.equal(filteredEvent.pattern, 'filtered_or_partial_tease_then_gap');
+
+const baseSegments = [{ type: 'build', label: 'Build-up', start: 0, end: 70, confidence: 0.6, features: {} }];
+const split = detector.splitSegments(baseSegments, filteredEvents, 70);
+assert.ok(split.some(segment => segment.type === 'fake_drop'), 'fake teaser should become its own timeline interval');
+assert.ok(split.some(segment => segment.type === 'fakeout_gap'), 'fakeout pullback should become its own timeline interval');
+assert.ok(split.some(segment => segment.type === 'drop' && segment.label === 'True Drop after fakeout'), 'real Drop should begin at its own boundary');
+assert.equal(split[0].start, 0);
+assert.equal(split.at(-1).end, 70);
+for (let i = 1; i < split.length; i++) {
+  assert.equal(split[i - 1].end, split[i].start, 'fakeout splitting must preserve exact continuity');
+}
+
+const mini = createTrack('mini-drop-fake');
+const miniEvents = detector.detect(mini.frames, mini.duration, mini.bpm);
+assert.equal(miniEvents.length, 1, 'short mini-drop fakeout should also be detected');
+assert.equal(miniEvents[0].pattern, 'short_mini_drop_then_gap');
+
+const plainBreak = createTrack('plain-break');
+assert.equal(detector.detect(plainBreak.frames, plainBreak.duration, plainBreak.bpm).length, 0,
+  'ordinary pre-drop break without a preceding drop-like attack must not be called a fakeout');
+
+const structureResult = structure.analyze(filtered);
+assert.equal(structureResult.diagnostics.continuous, true);
+assert.equal(structureResult.fakeDrops.length, 1);
+assert.ok(structureResult.segments.some(segment => segment.type === 'fake_drop'));
+assert.ok(structureResult.segments.some(segment => segment.type === 'fakeout_gap'));
+assert.ok(structureResult.boundaries.some(boundary => boundary.type === 'real_drop_after_fakeout'));
+
+console.log('Fake-drop regression tests passed');
+console.log(JSON.stringify({
+  filteredFakeout: {
+    teaseStart: filteredEvent.teaseStart,
+    collapseTime: filteredEvent.collapseTime,
+    realDropStart: filteredEvent.realDropStart,
+    confidence: filteredEvent.confidence
+  },
+  miniDropPattern: miniEvents[0]?.pattern,
+  falsePositiveBreakEvents: 0,
+  splitSections: split.map(segment => ({ type: segment.type, start: segment.start, end: segment.end }))
+}, null, 2));
