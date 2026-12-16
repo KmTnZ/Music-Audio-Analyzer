@@ -202,15 +202,79 @@
     return result;
   }
 
+
+  function detectMicroEvents(bins, segments, bpm) {
+    const events = [];
+    if (bins.length < 18) return events;
+    const energy = bins.map(b => b.rms);
+    const q55 = quantile(energy, 0.55);
+    const q75 = quantile(energy, 0.75);
+    const featureKeys = ['low', 'mid', 'high', 'centroid', 'flux'];
+    for (const segment of segments.filter(s => s.type === 'drop')) {
+      const local = bins.filter(b => b.t >= segment.start + 4 && b.t <= segment.end - 4);
+      if (local.length < 10) continue;
+      const scored = [];
+      for (let i = 3; i < local.length - 3; i++) {
+        const before = local.slice(i - 3, i);
+        const after = local.slice(i, i + 3);
+        const localEnergy = mean([...before, ...after].map(b => b.rms));
+        if (localEnergy < q55) continue;
+        let score = 0;
+        let bandShift = 0;
+        for (const key of featureKeys) {
+          const x = mean(before.map(b => b[key]));
+          const y = mean(after.map(b => b[key]));
+          const scale = Math.max(1e-5, std(local.map(b => b[key])));
+          const delta = Math.abs(y - x) / scale;
+          score += delta;
+          if (['low', 'mid', 'high'].includes(key)) bandShift += delta;
+        }
+        score /= featureKeys.length;
+        if (bandShift < 0.9 || score < 0.85) continue;
+        scored.push({ time: local[i].t, score, bandShift, energy: localEnergy });
+      }
+      scored.sort((x, y) => y.score - x.score);
+      const chosen = [];
+      for (const c of scored) {
+        if (chosen.every(x => Math.abs(x.time - c.time) >= 7)) chosen.push(c);
+        if (chosen.length >= 3) break;
+      }
+      for (const c of chosen) {
+        events.push({
+          time: c.time,
+          type: 'drop_switch_candidate',
+          label: 'Drop 内部切换候选',
+          confidence: clamp(0.35 + c.score * 0.12, 0.35, 0.68),
+          evidence: ['高能量状态仍在持续', '低/中/高频分布出现变化'],
+          features: { novelty: Number(c.score.toFixed(3)), bandShift: Number(c.bandShift.toFixed(3)) }
+        });
+      }
+    }
+    for (let i = 1; i < segments.length; i++) {
+      const prev = segments[i - 1], next = segments[i];
+      if (next.type === 'drop' && prev.type === 'build') {
+        events.push({
+          time: next.start, type: 'pre_drop_transition',
+          label: 'Build-up → Drop 转场候选',
+          confidence: clamp(Math.min(prev.confidence, next.confidence) * 0.9, 0.3, 0.65),
+          evidence: ['前段呈上升趋势候选', '后段进入高能量候选']
+        });
+      }
+    }
+    return events.sort((x, y) => x.time - y.time);
+  }
+
   function analyze(analysis) {
     const bins = aggregate(analysis.frames || [], analysis.duration || 0);
     const boundaries = detectBoundaries(bins, analysis.duration || 0, analysis.bpm || 0);
     const segments = classifyIntervals(bins, boundaries, analysis.duration || 0, analysis.bpm || 0);
+    const microEvents = detectMicroEvents(bins, segments, analysis.bpm || 0);
     return {
-      version: 'edm-structure-1.0',
+      version: 'edm-structure-1.1',
       method: 'multi-feature novelty + adaptive interval classification',
       segments,
       boundaries,
+      microEvents,
       bins
     };
   }
