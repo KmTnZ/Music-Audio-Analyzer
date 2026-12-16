@@ -26,7 +26,7 @@ const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
 function status(msg){$('generalStatus').textContent=msg}
 
 function formatBytes(bytes){if(!Number.isFinite(bytes)||bytes<0)return'—';if(bytes<1024)return bytes+' B';if(bytes<1048576)return(bytes/1024).toFixed(1)+' KB';return(bytes/1048576).toFixed(1)+' MB'}
-function closeLibrary(){$('libraryDialog').classList.add('hidden')}
+function closeLibrary(){const dialog=$('libraryDialog');if(dialog.open)dialog.close();dialog.classList.add('hidden')}
 async function refreshLibrary(){
  if(!window.AudioLibrary){$('libraryList').textContent='当前浏览器无法启用本地 Library';return}
  try{
@@ -72,7 +72,7 @@ async function refreshLibrary(){
   }else $('libraryStorage').textContent='文件仅保存在当前浏览器和设备中';
  }catch(error){$('libraryList').textContent='读取 Library 失败：'+error.message}
 }
-async function openLibrary(){$('libraryDialog').classList.remove('hidden');await refreshLibrary()}
+async function openLibrary(){const dialog=$('libraryDialog');dialog.classList.remove('hidden');if(typeof dialog.showModal==='function'&&!dialog.open)dialog.showModal();await refreshLibrary()}
 function ensureProgress(){
  if($('analysisProgress'))return;
  const box=document.createElement('section');box.id='analysisProgress';box.className='analysis-progress hidden';box.setAttribute('role','status');box.setAttribute('aria-live','polite');
@@ -184,17 +184,35 @@ function renderResults(a){if($('fakeDropCandidateCount'))$('fakeDropCandidateCou
 function persistFakeDropSettings(){try{localStorage.setItem(FAKE_DROP_STORAGE_KEY,JSON.stringify(state.fakeDropSettings))}catch(error){status('参数无法写入本地存储：'+error.message)}}
 function renderFakeDropControls(){
  const host=$('fakeDropControls');if(!host)return;host.innerHTML='';
- FAKE_DROP_CONTROLS.forEach(([key,label,min,max,step,help])=>{
-  const row=document.createElement('div');row.className='tuning-control';
-  const head=document.createElement('div');head.className='tuning-control-head';
-  const name=document.createElement('label');name.htmlFor='fd-'+key;name.textContent=label;
-  const value=document.createElement('output');value.id='fd-value-'+key;value.textContent=Number(state.fakeDropSettings[key]).toFixed(step<0.1?2:1);
-  head.append(name,value);
-  const input=document.createElement('input');input.type='range';input.id='fd-'+key;input.min=min;input.max=max;input.step=step;input.value=state.fakeDropSettings[key];input.addEventListener('input',()=>{
-   state.fakeDropSettings[key]=Number(input.value);value.textContent=Number(input.value).toFixed(step<0.1?2:1);persistFakeDropSettings();scheduleFakeDropPreview();
+ const groups=[
+  {id:'sensitivity',title:'检测灵敏度',description:'控制什么样的短暂释放会进入候选',keys:['confidenceMin','attackRmsMin','attackFluxMin']},
+  {id:'shape',title:'撤回与音色判定',description:'要求假释放之后出现怎样的撤退和音色变化',keys:['collapseRmsMax','collapseLowMax','colourShiftMin']},
+  {id:'timing',title:'事件时间处理',description:'限制片段长度与相邻候选的合并距离',keys:['teaseMaxSeconds','dedupeDistance']}
+ ];
+ const renderGroup=group=>{
+  const section=document.createElement('section');section.className='tuning-group';
+  const heading=document.createElement('div');heading.className='tuning-group-heading';
+  const title=document.createElement('h3');title.textContent=group.title;
+  const description=document.createElement('p');description.textContent=group.description;
+  heading.append(title,description);
+  const grid=document.createElement('div');grid.className='tuning-control-grid';
+  FAKE_DROP_CONTROLS.filter(item=>group.keys.includes(item[0])).forEach(([key,label,min,max,step,help])=>{
+   const row=document.createElement('div');row.className='tuning-control';
+   const head=document.createElement('div');head.className='tuning-control-head';
+   const name=document.createElement('label');name.htmlFor='fd-'+key;name.textContent=label;
+   const value=document.createElement('output');value.id='fd-value-'+key;value.htmlFor='fd-'+key;value.textContent=Number(state.fakeDropSettings[key]).toFixed(step<0.1?2:1);
+   head.append(name,value);
+   const input=document.createElement('input');input.type='range';input.id='fd-'+key;input.name=key;input.setAttribute('aria-describedby','fd-help-'+key);input.min=min;input.max=max;input.step=step;input.value=state.fakeDropSettings[key];
+   input.addEventListener('input',()=>{state.fakeDropSettings[key]=Number(input.value);value.textContent=Number(input.value).toFixed(step<0.1?2:1);persistFakeDropSettings();scheduleFakeDropPreview()});
+   const note=document.createElement('small');note.id='fd-help-'+key;note.textContent=help;row.append(head,input,note);grid.appendChild(row);
   });
-  const note=document.createElement('small');note.textContent=help;row.append(head,input,note);host.appendChild(row);
- });
+  section.append(heading,grid);return section;
+ };
+ groups.forEach(group=>host.appendChild(renderGroup(group)));
+ const advanced=document.createElement('details');advanced.className='tuning-advanced';
+ const summary=document.createElement('summary');summary.innerHTML='<span>高级评分权重</span><small>调整五类证据在综合评分中的相对影响</small>';
+ const group=renderGroup({id:'weights',title:'证据权重',description:'权重会按总和归一化，改变各类证据的相对贡献',keys:['buildWeight','attackWeight','collapseWeight','recoveryWeight','partialWeight']});
+ advanced.append(summary,group);host.appendChild(advanced);
 }
 let fakeDropPreviewTimer=null;
 function scheduleFakeDropPreview(){
@@ -257,7 +275,7 @@ async function runAnalysis(){
  finally{$('analyzeBtn').disabled=!state.buffer}
 }
 function download(name,data,type){const blob=new Blob([data],{type}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
-$('chooseBtn').addEventListener('click',()=>fileInput.click());$('openLibraryBtn').addEventListener('click',openLibrary);$('closeLibraryBtn').addEventListener('click',closeLibrary);$('libraryDialog').addEventListener('click',event=>{if(event.target.hasAttribute('data-close-library'))closeLibrary()});document.addEventListener('keydown',event=>{if(event.key==='Escape')closeLibrary()});$('clearLibraryBtn').addEventListener('click',async()=>{if(!window.confirm('确定删除 Library 中的全部音频文件？此操作无法撤销。'))return;try{await window.AudioLibrary.clear();if(state.libraryId)state.libraryId=null;await refreshLibrary();status('本地 Library 已清空')}catch(error){status('清空 Library 失败：'+error.message)}});drop.addEventListener('click',e=>{if(e.target.closest('button'))return;fileInput.click()});drop.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();fileInput.click()}});fileInput.addEventListener('change',e=>{const file=e.target.files[0];if(file)loadFile(file,{saveToLibrary:true});fileInput.value=''});['dragenter','dragover'].forEach(n=>drop.addEventListener(n,e=>{e.preventDefault();drop.classList.add('drag')}));['dragleave','drop'].forEach(n=>drop.addEventListener(n,e=>{e.preventDefault();drop.classList.remove('drag')}));drop.addEventListener('drop',e=>{const file=e.dataTransfer.files[0];if(file)loadFile(file,{saveToLibrary:true})});$('analyzeBtn').addEventListener('click',runAnalysis);
+$('chooseBtn').addEventListener('click',()=>fileInput.click());$('openLibraryBtn').addEventListener('click',openLibrary);$('closeLibraryBtn').addEventListener('click',closeLibrary);$('libraryDialog').addEventListener('click',event=>{if(event.target===$('libraryDialog'))closeLibrary()});$('libraryDialog').addEventListener('close',()=>{$('libraryDialog').classList.add('hidden')});$('clearLibraryBtn').addEventListener('click',async()=>{if(!window.confirm('确定删除 Library 中的全部音频文件？此操作无法撤销。'))return;try{await window.AudioLibrary.clear();if(state.libraryId)state.libraryId=null;await refreshLibrary();status('本地 Library 已清空')}catch(error){status('清空 Library 失败：'+error.message)}});drop.addEventListener('click',e=>{if(e.target.closest('button'))return;fileInput.click()});fileInput.addEventListener('change',e=>{const file=e.target.files[0];if(file)loadFile(file,{saveToLibrary:true});fileInput.value=''});['dragenter','dragover'].forEach(n=>drop.addEventListener(n,e=>{e.preventDefault();drop.classList.add('drag')}));['dragleave','drop'].forEach(n=>drop.addEventListener(n,e=>{e.preventDefault();drop.classList.remove('drag')}));drop.addEventListener('drop',e=>{const file=e.dataTransfer.files[0];if(file)loadFile(file,{saveToLibrary:true})});$('analyzeBtn').addEventListener('click',runAnalysis);
 $('playBtn').addEventListener('click',()=>{if(audio.paused)audio.play();else audio.pause()});audio.addEventListener('play',()=>$('playBtn').textContent='Ⅱ');audio.addEventListener('pause',()=>$('playBtn').textContent='▶');audio.addEventListener('timeupdate',()=>{if(audio.duration){$('seek').value=audio.currentTime/audio.duration*1000;$('clock').textContent=fmt(audio.currentTime)+' / '+fmt(audio.duration)}updatePlayheads()});audio.addEventListener('seeked',updatePlayheads);audio.addEventListener('loadedmetadata',updatePlayheads);$('seek').addEventListener('input',()=>{if(audio.duration)seekTo(audio.value/1000*audio.duration)});
 $('clearBtn').addEventListener('click',()=>{audio.pause();audio.removeAttribute('src');audio.load();state.file=null;state.buffer=null;state.analysis=null;state.libraryId=null;state.loadToken++;fileInput.value='';$('fileName').textContent='尚未载入音频';$('fileDuration').textContent='';$('fileSize').textContent='';$('analyzeBtn').disabled=true;$('playBtn').disabled=true;$('seek').disabled=true;$('engineState').textContent='等待音频';status('已清空当前音频')});
 $('exportBtn').addEventListener('click',()=>{if(!state.analysis)return status('请先分析音频');download('music-analysis.json',JSON.stringify({file:state.file?.name,raw_features:{...state.analysis,frames:state.analysis.frames.slice(0,2000)},detected_events:state.analysis.events,semantic_candidates:state.analysis.segments,fake_drop_events:state.analysis.structure?.fakeDrops||[],drop_evolution:state.analysis.structure?.dropEvolution||null,fake_drop_settings:{...state.fakeDropSettings},segment_style_analysis:state.analysis.segmentStyles||null},null,2),'application/json')});
