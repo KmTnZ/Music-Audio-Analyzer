@@ -26,7 +26,7 @@ const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
 function status(msg){$('generalStatus').textContent=msg}
 
 function formatBytes(bytes){if(!Number.isFinite(bytes)||bytes<0)return'—';if(bytes<1024)return bytes+' B';if(bytes<1048576)return(bytes/1024).toFixed(1)+' KB';return(bytes/1048576).toFixed(1)+' MB'}
-function closeLibrary(){const dialog=$('libraryDialog');if(dialog.open)dialog.close();dialog.classList.add('hidden')}
+function closeLibrary(){const dialog=$('libraryDialog');if(dialog.open){if(typeof dialog.close==='function')dialog.close();else dialog.removeAttribute('open')}dialog.classList.add('hidden')}
 async function refreshLibrary(){
  if(!window.AudioLibrary){$('libraryList').textContent='当前浏览器无法启用本地 Library';return}
  try{
@@ -72,7 +72,7 @@ async function refreshLibrary(){
   }else $('libraryStorage').textContent='文件仅保存在当前浏览器和设备中';
  }catch(error){$('libraryList').textContent='读取 Library 失败：'+error.message}
 }
-async function openLibrary(){const dialog=$('libraryDialog');dialog.classList.remove('hidden');if(typeof dialog.showModal==='function'&&!dialog.open)dialog.showModal();await refreshLibrary()}
+async function openLibrary(){const dialog=$('libraryDialog');dialog.classList.remove('hidden');if(!dialog.open){if(typeof dialog.showModal==='function')dialog.showModal();else dialog.setAttribute('open','')}await refreshLibrary()}
 function ensureProgress(){
  if($('analysisProgress'))return;
  const box=document.createElement('section');box.id='analysisProgress';box.className='analysis-progress hidden';box.setAttribute('role','status');box.setAttribute('aria-live','polite');
