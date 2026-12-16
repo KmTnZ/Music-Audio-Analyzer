@@ -9,6 +9,7 @@ https://kmtnz.github.io/Music-Audio-Analyzer/
 ## What it does
 
 - Decodes and analyzes audio locally in the browser. The source audio is not uploaded.
+- Stores uploaded audio files in a browser-local IndexedDB **Audio Library**. Files can be selected again, deleted individually or cleared as a collection; uploads are analyzed automatically after decoding.
 - Draws a waveform, synchronized playback cursor and multi-band energy plots.
 - Measures RMS, tempo/onset cues, spectral centroid, spectral flux, spectral flatness, spectral rolloff and zero-crossing rate.
 - Extracts six frequency regions: Sub, Bass, Low-mid, Mid, High-mid and Air. Stereo channel energy is retained for RMS while a downmixed signal is used for spectral descriptors.
@@ -18,6 +19,12 @@ https://kmtnz.github.io/Music-Audio-Analyzer/
 - Detects candidate Fake Drop / fakeout sequences and splits the timeline into a short tease, pullback gap, and later sustained real Drop.
 - Exports analysis data as JSON and a readable TXT report.
 - Offers optional DeepSeek text interpretation. Only derived analysis features and the user's prompt are sent to the configured endpoint; the raw audio stays local.
+
+## Local Audio Library
+
+The Audio Library stores the original audio Blob in IndexedDB on the current browser and device. Selecting an uploaded file from the Library reloads it into the analyzer and runs the analysis again locally. Each upload is added automatically; entries can be loaded, deleted individually, or cleared together. Small analysis metadata (duration, BPM, segment count and analysis timestamp) is stored with each entry, while large frame arrays are recomputed when a track is loaded.
+
+This is browser-local storage, not cloud sync: the Library is not shared between devices or browsers, and clearing site data / browser storage can remove its contents. Storage quota and browser eviction policies still apply. If saving a file fails, the current upload can still be analyzed in the workspace and the app reports the storage failure.
 
 ## Structure engine v2.0
 
@@ -98,6 +105,7 @@ Run the deterministic synthetic regression tests with Node.js:
 
 ```bash
 node --check src/app.js
+node --check src/audio-library.js
 node --check src/fake-drop.js
 node --check src/edm-structure.js
 node tests/edm-structure.test.js
