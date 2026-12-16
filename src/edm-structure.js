@@ -170,7 +170,7 @@
         label = 'Outro candidate'; type = 'outro'; evidence.push('ending position', 'energy release'); confidence = 0.52;
       } else if (energySpread > Math.max(1e-6, q50 * 0.08) && energy <= q20 + energySpread * 0.12) {
         label = 'Breakdown candidate'; type = 'break'; evidence.push('low relative energy'); confidence = 0.57;
-      } else if (trend > 0.42 && flux > quantile(bins.map(b => b.flux), 0.45)) {
+      } else if (trend > 0.28 && flux > quantile(bins.map(b => b.flux), 0.45)) {
         label = 'Build-up candidate'; type = 'build'; evidence.push('rising energy', 'increased spectral activity'); confidence = 0.55;
       } else if (energySpread > Math.max(1e-6, q50 * 0.08) && energy >= q75 && (low >= mean(bins.map(b => b.low)) || mid >= mean(bins.map(b => b.mid)))) {
         label = 'Drop / high-energy section candidate'; type = 'drop';
