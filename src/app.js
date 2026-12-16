@@ -177,7 +177,7 @@ async function loadFile(file,options={}){
   const decoded=await decode(file);if(token!==state.loadToken)return;state.buffer=decoded;
   $('fileDuration').textContent=fmt(state.buffer.duration);$('durationMetric').textContent=state.buffer.duration.toFixed(1);drawWave(state.buffer);
   $('analyzeBtn').disabled=false;$('engineState').textContent='自动分析中';status('音频已载入，正在自动解析…'+libraryWarning);
-  await runAnalysis();
+  await runAnalysis();if(libraryWarning)status($('generalStatus').textContent+' '+libraryWarning);
  }catch(error){if(token!==state.loadToken)return;status('音频解码失败：'+error.message);$('engineState').textContent='解码失败'}
 }
 async function runAnalysis(){
@@ -190,6 +190,7 @@ async function runAnalysis(){
    try{
     const edm=window.EDMStructure.analyze(a);a.structure=edm;
     if(Array.isArray(edm.segments)&&edm.segments.length)a.segments=edm.segments;
+    if(edm.diagnostics?.fakeDropError)structureWarning='Fake Drop 细分暂不可用，已保留全曲连续分段';
     else{a.segments=[{start:0,end:a.duration,type:'main',label:'Full-track fallback · no section boundaries',confidence:.2,evidence:['结构引擎未返回有效分段']}];structureWarning='结构引擎未返回有效分段，已显示全曲兜底区间'}
    }catch(error){a.segments=[{start:0,end:a.duration,type:'main',label:'Full-track fallback · structure error',confidence:.2,evidence:['结构分析异常：'+error.message]}];a.structure={microEvents:[],fakeDrops:[],diagnostics:{continuous:true,coverage:a.duration,duration:a.duration,error:error.message}};structureWarning='结构分析出现异常，已保留全曲连续显示：'+error.message}
   }else{a.segments=[{start:0,end:a.duration,type:'main',label:'Full-track fallback · engine unavailable',confidence:.2,evidence:['EDM structure engine 未加载']}];a.structure={microEvents:[],fakeDrops:[],diagnostics:{continuous:true,coverage:a.duration,duration:a.duration}};structureWarning='结构分析模块未加载，已显示全曲兜底区间'}
