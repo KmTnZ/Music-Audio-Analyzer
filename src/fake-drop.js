@@ -20,7 +20,7 @@
       n: 0, rms: 0, low: 0, mid: 0, high: 0, sub: 0, bass: 0,
       lowMid: 0, highMid: 0, air: 0,
       centroid: 0, flatness: 0, rolloff: 0, zcr: 0,
-      lowAbs: 0, midAbs: 0, highAbs: 0, bassShare: 0, flux: 0
+      lowAbs: 0, midAbs: 0, highAbs: 0, bassShare: 0, flux: 0, fluxPeakCount: 0, fluxVariance: 0, chroma: Array(12).fill(0)
     }));
 
     for (const frame of frames) {
@@ -58,17 +58,29 @@
       target.highAbs += rms * (high || Math.sqrt(highMid * highMid + air * air));
       target.bassShare += (sub * sub + bass * bass) / totalPower;
       target.flux += Math.max(0, Number(frame.flux) || 0);
+      if (Array.isArray(frame.chroma) && frame.chroma.length >= 12) {
+        for (let c = 0; c < 12; c++) target.chroma[c] += Math.max(0, Number(frame.chroma[c]) || 0);
+      }
+    }
+
+    // Count local spectral-flux peaks as a lightweight onset-density proxy.
+    for (let i = 1; i < frames.length - 1; i++) {
+      const frame = frames[i], value = Number(frame.flux) || 0;
+      if (value <= 0 || value < (Number(frames[i - 1].flux) || 0) || value <= (Number(frames[i + 1].flux) || 0)) continue;
+      const wi = Math.floor(Number(frame.t) / step);
+      if (wi >= 0 && wi < windows.length) windows[wi].fluxPeakCount++;
     }
 
     return windows.map((window, index) => {
       const n = Math.max(1, window.n);
       const result = { t: index * step, n };
       for (const key of ['rms', 'low', 'mid', 'high', 'sub', 'bass', 'lowMid', 'highMid', 'air',
-        'centroid', 'flatness', 'rolloff', 'zcr', 'lowAbs', 'midAbs', 'highAbs', 'bassShare', 'flux']) {
+        'centroid', 'flatness', 'rolloff', 'zcr', 'lowAbs', 'midAbs', 'highAbs', 'bassShare', 'flux', 'fluxPeakCount']) {
         result[key] = window[key] / n;
       }
       // A simple composite envelope helps find a brief drop-like gesture without
       // letting raw loudness alone decide whether the gesture is a real Drop.
+      result.chroma = window.chroma.map(value => value / n);
       result.teaseActivity = result.rms + 0.28 * result.midAbs +
         0.28 * result.highAbs + 0.05 * result.flux;
       return result;
@@ -78,9 +90,10 @@
   function averageWindow(windows, start, end) {
     const selected = windows.slice(Math.max(0, start), Math.min(windows.length, end));
     const keys = ['rms', 'low', 'mid', 'high', 'sub', 'bass', 'lowMid', 'highMid', 'air', 'centroid', 'flatness', 'rolloff', 'zcr', 'lowAbs',
-      'midAbs', 'highAbs', 'bassShare', 'flux', 'teaseActivity'];
+      'midAbs', 'highAbs', 'bassShare', 'flux', 'fluxPeakCount', 'teaseActivity'];
     const result = { count: selected.length };
     for (const key of keys) result[key] = mean(selected.map(item => item[key]));
+    result.chroma = Array.from({ length: 12 }, (_, index) => mean(selected.map(item => item.chroma?.[index] || 0)));
     return result;
   }
 
@@ -119,6 +132,48 @@
     const bandDistance = 1 - colourSimilarity(a, b);
     const texture = textureDistance(a, b);
     return texture > 0 ? clamp(0.76 * bandDistance + 0.24 * texture) : bandDistance;
+  }
+
+  function chromaDistance(a, b) {
+    if (!Array.isArray(a.chroma) || !Array.isArray(b.chroma) ||
+        a.chroma.length < 12 || b.chroma.length < 12) return 0;
+    const norm = values => {
+      const total = Math.sqrt(values.reduce((sum, value) => sum + value * value, 0)) || 1;
+      return values.map(value => value / total);
+    };
+    const x = norm(a.chroma), y = norm(b.chroma);
+    return clamp(1 - x.reduce((sum, value, index) => sum + value * y[index], 0));
+  }
+
+  function rhythmDistance(a, b) {
+    const onsetA = Number(a.fluxPeakCount) || 0;
+    const onsetB = Number(b.fluxPeakCount) || 0;
+    const onsetContrast = (onsetA || onsetB)
+      ? clamp(Math.abs(onsetA - onsetB) / Math.max(1, onsetA, onsetB)) : 0;
+    const fluxA = Number(a.flux) || 0, fluxB = Number(b.flux) || 0;
+    const fluxContrast = (fluxA || fluxB)
+      ? clamp(Math.abs(fluxA - fluxB) / Math.max(1e-4, fluxA, fluxB)) : 0;
+    return (onsetContrast * 0.65) + (fluxContrast * 0.35);
+  }
+
+  // Combined musical contrast: timbre remains dominant, while harmonic colour
+  // and rhythmic activity provide independent supporting dimensions.
+  function musicalContrast(a, b) {
+    const band = 1 - colourSimilarity(a, b);
+    const texture = textureDistance(a, b);
+    const harmony = chromaDistance(a, b);
+    const rhythm = rhythmDistance(a, b);
+    const hasTexture = texture > 0;
+    const hasHarmony = harmony > 0;
+    const hasRhythm = rhythm > 0;
+    let weighted = band * 0.52, weight = 0.52;
+    if (hasTexture) { weighted += texture * 0.20; weight += 0.20; }
+    if (hasHarmony) { weighted += harmony * 0.13; weight += 0.13; }
+    if (hasRhythm) { weighted += rhythm * 0.15; weight += 0.15; }
+    return {
+      distance: clamp(weighted / weight),
+      band, texture, harmony, rhythm
+    };
   }
 
   function laterMotifRecurrence(windows, teaser, fromIndex, step, bpm) {
@@ -314,11 +369,14 @@
       const teaseToDropLow = ratio(comparisonDrop.lowAbs, refinedTease.lowAbs);
       const bassDifference = comparisonDrop.bassShare - refinedTease.bassShare;
       const colourSimilarityToReal = colourSimilarity(refinedTease, comparisonDrop);
-      const colourDistance = spectralColourDistance(refinedTease, comparisonDrop);
-      const preTailColourDistance = preDropTail.count >= 4
-        ? spectralColourDistance(refinedTease, preDropTail) : 0;
-      const frontVsTailDistance = preDropTail.count >= 4
-        ? spectralColourDistance(comparisonDrop, preDropTail) : 0;
+      const contrast = musicalContrast(refinedTease, comparisonDrop);
+      const colourDistance = contrast.distance;
+      const preTailContrast = preDropTail.count >= 4
+        ? musicalContrast(refinedTease, preDropTail) : { distance: 0 };
+      const frontVsTailContrast = preDropTail.count >= 4
+        ? musicalContrast(comparisonDrop, preDropTail) : { distance: 0 };
+      const preTailColourDistance = preTailContrast.distance;
+      const frontVsTailDistance = frontVsTailContrast.distance;
       const teaseIsPartial = teaseToDropLow >= 1.12 || bassDifference >= 0.075;
       // The following Drop-front contrast is the primary cue. A contrast between
       // the pre-drop tail and the Drop front strengthens localization, but is not
@@ -402,7 +460,11 @@
           spectralColourSimilarity: round(colourSimilarityToReal, 3),
           spectralColourDistance: round(colourDistance, 3),
           spectralBandDistance: round(1 - colourSimilarityToReal, 3),
-          spectralTextureDistance: round(textureDistance(refinedTease, comparisonDrop), 3),
+          spectralTextureDistance: round(contrast.texture, 3),
+          harmonicChromaDistance: round(contrast.harmony, 3),
+          rhythmicActivityDistance: round(contrast.rhythm, 3),
+          onsetPeakCountTease: round(refinedTease.fluxPeakCount, 2),
+          onsetPeakCountDropFront: round(comparisonDrop.fluxPeakCount, 2),
           dropFrontColourDistance: round(colourDistance, 3),
           preDropTailColourDistance: round(preTailColourDistance, 3),
           dropFrontVsPreTailDistance: round(frontVsTailDistance, 3),
