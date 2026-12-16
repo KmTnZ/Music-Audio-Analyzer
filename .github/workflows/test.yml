@@ -21,6 +21,7 @@ jobs:
           node --check src/app.js
           node --check src/audio-library.js
           node --check src/fake-drop.js
+          node --check src/fake-drop-experimental.js
           node --check src/drop-evolution.js
           node --check tests/drop-evolution.test.js
           node --check src/edm-structure.js
