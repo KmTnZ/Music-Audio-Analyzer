@@ -21,7 +21,7 @@ const FAKE_DROP_CONTROLS=[
 ];
 function loadFakeDropSettings(){try{const saved=JSON.parse(localStorage.getItem(FAKE_DROP_STORAGE_KEY)||'{}');return {...DEFAULT_FAKE_DROP_SETTINGS,...(window.FakeDrop?.normalizeSettings(saved)||saved)}}catch(_){return {...DEFAULT_FAKE_DROP_SETTINGS}}}
 state.fakeDropSettings=loadFakeDropSettings();
-try{localStorage.setItem(FAKE_DROP_STORAGE_KEY,JSON.stringify(DEFAULT_FAKE_DROP_SETTINGS));state.fakeDropSettings={...DEFAULT_FAKE_DROP_SETTINGS}}catch(_){}
+try{if(localStorage.getItem(FAKE_DROP_STORAGE_KEY)===null)localStorage.setItem(FAKE_DROP_STORAGE_KEY,JSON.stringify(DEFAULT_FAKE_DROP_SETTINGS))}catch(_){}
 const audio=$('audio'),fileInput=$('audioFile'),drop=$('dropzone');
 const fmt=s=>{if(!Number.isFinite(s))return'—';const m=Math.floor(s/60),sec=Math.floor(s%60);return String(m).padStart(2,'0')+':'+String(sec).padStart(2,'0')};
 const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
