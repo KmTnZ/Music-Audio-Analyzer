@@ -514,21 +514,25 @@
         const start = uniqueCuts[i], end = uniqueCuts[i + 1];
         if (end - start <= 1e-5) continue;
         const middle = (start + end) / 2;
-        const fakeout = events.find(event => middle >= event.teaseStart && middle < event.realDropStart);
+        // Resolve a teaser before considering any overlapping pullback interval.
+        // Several fakeouts may converge on one real Drop, so an earlier event's
+        // long lead-in must not hide a later teaser.
+        const teaser = events.find(event => middle >= event.teaseStart && middle < event.collapseTime);
+        const pullback = events.find(event => middle >= event.collapseTime && middle < event.realDropStart);
         let part = { ...segment, start, end };
 
-        if (fakeout && middle < fakeout.collapseTime) {
+        if (teaser) {
           part.type = 'fake_drop';
           part.label = 'Fake Drop / drop-tease candidate';
-          part.confidence = fakeout.confidence;
+          part.confidence = teaser.confidence;
           part.evidence = [...(segment.evidence || []), '短暂的 Drop-like 假释放，随后发生明显撤回'];
-          part.fakeoutPattern = fakeout.pattern;
-        } else if (fakeout) {
+          part.fakeoutPattern = teaser.pattern;
+        } else if (pullback) {
           part.type = 'fakeout_gap';
           part.label = 'Fakeout gap / pre-drop break';
-          part.confidence = fakeout.confidence;
+          part.confidence = pullback.confidence;
           part.evidence = [...(segment.evidence || []), '假释放后的低频撤回 / 二次蓄力区'];
-          part.fakeoutPattern = fakeout.pattern;
+          part.fakeoutPattern = pullback.pattern;
         } else {
           const followsFakeout = events.find(event => Math.abs(start - event.realDropStart) < 1e-5);
           if (followsFakeout) {
