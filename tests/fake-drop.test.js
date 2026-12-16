@@ -37,9 +37,9 @@ function createTrack(kind) {
       };
     } else if (kind === 'mini-drop-fake' && t >= 26 && t < 27) {
       feature = {
-        rms: 0.83, low: 0.90, mid: 0.40, high: 0.30,
-        sub: 0.50, bass: 0.50, lowMid: 0.20, highMid: 0.15,
-        air: 0.08, flux: 0.10
+        rms: 0.83, low: 0.90, mid: 0.58, high: 0.62,
+        sub: 0.16, bass: 0.26, lowMid: 0.34, highMid: 0.46,
+        air: 0.31, flux: 0.10
       };
     } else if ((kind === 'filtered-fake' || kind === 'plain-break') && t >= 29 && t < 30) {
       feature = {
