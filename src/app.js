@@ -171,7 +171,7 @@ async function loadFile(file,options={}){
  let libraryWarning='';
  try{
   if(options.saveToLibrary&&window.AudioLibrary){
-   try{const saved=await window.AudioLibrary.add(file);state.libraryId=saved.id;await refreshLibrary()}
+   try{const saved=await window.AudioLibrary.add(file);if(token===state.loadToken)state.libraryId=saved.id;await refreshLibrary()}
    catch(error){libraryWarning='（未能保存到本地 Library：'+error.message+'）'}
   }
   const decoded=await decode(file);if(token!==state.loadToken)return;state.buffer=decoded;
