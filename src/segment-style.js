@@ -40,8 +40,8 @@
       Number(frame.t) < segment.end - 1e-6);
   }
 
-  function profileSegment(segment, index, allBins, analysis, baselines) {
-    const local = collectBins(segment, analysis?.structure, analysis);
+  function profileSegment(segment, index, structure, analysis, baselines) {
+    const local = collectBins(segment, structure, analysis);
     const duration = Math.max(0, segment.end - segment.start);
     const sampleCount = local.length;
     const localFrames = (analysis?.frames || []).filter(frame =>
@@ -226,7 +226,7 @@
     for (const key of fields) baselines[key] = allBins.map(bin => Number(bin[key]) || 0);
 
     const profiles = segments.map((segment, index) =>
-      profileSegment(segment, index, allBins, analysis, baselines)
+      profileSegment(segment, index, structure, analysis, baselines)
     );
 
     return {
