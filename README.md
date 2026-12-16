@@ -41,6 +41,31 @@ A high-energy interval is not automatically a Drop. Drop candidates require a co
 
 The current engine uses interpretable browser-side signal processing and does **not** download or execute MERT / Essentia pretrained weights. This avoids a hidden remote dependency and keeps the basic analyzer free and local-first. A future learned-model path should be optional, size-conscious and evaluated against manually annotated EDM tracks before claiming better accuracy.
 
+## Per-segment style profiling
+
+Each structurally segmented interval now receives its own acoustic style profile. The browser-side profile compares each segment against the current track rather than applying absolute loudness thresholds alone. It summarizes:
+
+- Low-end balance (Sub / Bass), mid-band and upper-band / Air share.
+- Spectral brightness (centroid and rolloff), spectral flatness, and short-term spectral motion (flux).
+- Track-relative ranks for the descriptors, so a heavily mastered track is not automatically treated as stylistically brighter or heavier.
+- Chroma pitch-class concentration and within-segment stability, computed from each audio frame. This is a tonal-color clue, **not** key, chord, or melody transcription.
+- Per-segment onset-candidate density and evidence notes, with reduced confidence for very short sections.
+
+The interface presents a separate profile card for every section. The optional DeepSeek request now receives these per-section profiles and is instructed to interpret each part independently while distinguishing measured values from hypotheses. Raw audio remains in the browser; only the structured analysis payload is sent when the user explicitly configures and runs the optional API request.
+
+The current profiles are interpretable acoustic descriptions (for example, low-end-dominant, bright/high-frequency-extended, noisy/rough-textured, or spectrally stable). They are **not** pretrained microgenre probabilities. The app does not claim that a segment is definitively Riddim, Color Bass, or Melodic Dubstep from bass ratio or brightness alone.
+
+## Pretrained model roadmap and community references
+
+The model choices are deliberately separated by task:
+
+1. **Broad style classification / embeddings:** Essentia's [Discogs-EffNet and MAEST model collection](https://essentia.upf.edu/models.html) provides music embeddings and multi-label style outputs across a large Discogs-derived taxonomy. It is a stronger candidate for learned segment-level style evidence than hand-written rules, but its model and runtime footprint and the license of each individual weight must be reviewed before bundling.
+2. **Niche EDM prompt matching:** [LAION-CLAP](https://github.com/LAION-AI/CLAP) can compare an audio embedding with text prompts. A future Riddim / Dubstep / Color Bass prompt bank could produce ranked affinities, but similarity scores must not be presented as calibrated probabilities or ground truth.
+3. **Arrangement boundary research:** [MSAF](https://github.com/urinieto/msaf) and [All-In-One](https://github.com/CPJKU/allin1) are useful reference implementations for music-structure analysis. All-In-One's pretrained workflow is a Python/PyTorch-oriented service path, not a drop-in dependency for this zero-build static browser app; it can be evaluated as an optional backend without replacing the local continuous-coverage engine.
+4. **Self-supervised representations:** [MERT](https://openreview.net/forum?id=w3YZC8rQd1) is a candidate for richer segment embeddings once model execution and resource requirements are evaluated.
+
+None of these pretrained weights is downloaded or executed by this version. The browser now computes richer segment descriptors and provides a clear integration point for future model scores, without silently adding a large network download, non-local upload, or an unverified license. The next model integration should be benchmarked against human-labelled EDM sections and report per-label precision/recall, calibration, latency, download size, and memory use. Source separation (for example, Demucs) remains deferred: it increases model/runtime cost and should only be added if stem-specific bass, vocal, or harmonic evidence measurably improves segment decisions.
+
 ## Validation
 
 Run the deterministic synthetic regression tests with Node.js:
@@ -49,6 +74,7 @@ Run the deterministic synthetic regression tests with Node.js:
 node --check src/app.js
 node --check src/edm-structure.js
 node tests/edm-structure.test.js
+node tests/segment-style.test.js
 ```
 
 The tests cover exact timeline continuity, stable-track false-boundary resistance, and recognition of broad high-/low-energy structural changes. Synthetic tests validate engineering invariants; they do not replace listening tests or evaluation on a manually annotated real-world EDM dataset.
