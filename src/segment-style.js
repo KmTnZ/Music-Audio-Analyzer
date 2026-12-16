@@ -19,6 +19,50 @@
   const round = (value, digits = 3) => Number((Number.isFinite(value) ? value : 0).toFixed(digits));
   const average = (rows, key) => mean(rows.map(row => Number(row[key]) || 0));
 
+  const NOTE_NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
+  const KK_MAJOR = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88];
+  const KK_MINOR = [6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17];
+
+  // Krumhansl-Schmuckler: correlate chroma with all 24 rotated Krumhansl-Kessler key profiles.
+  function estimateKey(chroma) {
+    if (!Array.isArray(chroma) || chroma.length !== 12 || chroma.every(value => value === 0)) return null;
+    const correlation = profile => {
+      const xMean = mean(chroma), yMean = mean(profile);
+      let numerator = 0, xVariance = 0, yVariance = 0;
+      for (let i = 0; i < 12; i++) {
+        const x = chroma[i] - xMean, y = profile[i] - yMean;
+        numerator += x * y;
+        xVariance += x * x;
+        yVariance += y * y;
+      }
+      return numerator / (Math.sqrt(xVariance * yVariance) || 1);
+    };
+    const candidates = [];
+    for (let tonic = 0; tonic < 12; tonic++) {
+      for (const [mode, profile] of [['major', KK_MAJOR], ['minor', KK_MINOR]]) {
+        const rotated = Array.from({ length: 12 }, (_, pitchClass) =>
+          profile[(pitchClass - tonic + 12) % 12]
+        );
+        candidates.push({ tonic, mode, score: correlation(rotated) });
+      }
+    }
+    candidates.sort((a, b) => b.score - a.score);
+    const best = candidates[0], second = candidates[1];
+    const margin = best.score - second.score;
+    const strength = best.score >= 0.60 && margin >= 0.08 ? '较强'
+      : best.score >= 0.40 && margin >= 0.04 ? '中等' : '较弱';
+    return {
+      label: NOTE_NAMES[best.tonic] + (best.mode === 'major' ? ' Major' : ' Minor'),
+      tonic: NOTE_NAMES[best.tonic],
+      mode: best.mode,
+      correlation: round(best.score, 3),
+      margin: round(margin, 3),
+      strength,
+      method: 'Krumhansl-Schmuckler / Krumhansl-Kessler 24-key profile correlation',
+      caveat: '调性候选不是概率；失谐音色、强打击乐、噪声型 Bass 和较短区间都可能造成误判。'
+    };
+  }
+
   function percentileRank(value, distribution) {
     if (!distribution.length) return 0.5;
     let below = 0, equal = 0;
@@ -204,7 +248,7 @@
       sampleCount,
       localOnsetDensity: round(localOnsetDensity, 3),
       onsetActivityVsTrack: round(onsetRelative, 2),
-      tonalProfile: chromaFrames.length >= 3 ? { available: true, dominantPitchClass, concentration: round(chromaConcentration, 3), stability: round(chromaStability, 3), note: 'Pitch-class evidence only; not a key or chord transcription.' } : { available: false, note: 'Chroma features unavailable for this segment.' },
+      tonalProfile: chromaFrames.length >= 3 ? { available: true, dominantPitchClass, estimatedKey: estimateKey(chromaMean), concentration: round(chromaConcentration, 3), stability: round(chromaStability, 3), note: 'Pitch-class evidence only; not a key or chord transcription.' } : { available: false, note: 'Chroma features unavailable for this segment.' },
       features: Object.fromEntries(Object.entries(features).map(([key, value]) => [key, round(value, 4)])),
       interpretation: enoughSamples
         ? '这是基于本段真实音频帧的声学画像；标签描述音色与频谱特征，不等同于人工确认的子流派。'
