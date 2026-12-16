@@ -68,8 +68,12 @@ assert.ok(edmResult.segments.filter(s => s.type === 'build').length >= 2, 'susta
 assert.ok(edmResult.segments.filter(s => s.type === 'drop').length >= 2, 'repeated bass-led peaks should remain separate Drop candidates');
 assert.ok(edmResult.dropEvolution && Array.isArray(edmResult.dropEvolution.entries),
   'the integrated structure result should expose gradual and sustained Drop entry evidence');
-assert.equal(edmResult.diagnostics.gradualDropEntryCount, edmResult.dropEvolution.entries.length,
-  'Drop-evolution diagnostics should agree with the returned entry list');
+assert.equal(edmResult.diagnostics.gradualDropEntryCount,
+  edmResult.dropEvolution.entries.filter(x => x.type === 'gradual_drop_entry_candidate').length,
+  'gradual-entry diagnostics should count only gradual candidates');
+assert.equal(edmResult.diagnostics.sustainedDropEntryCount,
+  edmResult.dropEvolution.entries.filter(x => x.type === 'sustained_drop_entry_candidate').length,
+  'sustained-entry diagnostics should count only abrupt sustained candidates');
 
 const legacy = makeAnalysis(90, t => ({
   rms: t < 30 ? 0.15 : t < 60 ? 0.75 : 0.2,
