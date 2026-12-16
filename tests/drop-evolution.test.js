@@ -74,13 +74,6 @@ const transientOnly = makeFrames(50, t => {
 assert.equal(engine.analyze(transientOnly, 50, 150).fakeouts.length, 0,
   'a transient without a later sustained Drop must not be promoted to a fakeout sequence');
 
-console.log('Drop-evolution regression tests passed');
-console.log(JSON.stringify({
-  gradualEntry: gradualResult.entries.map(x => ({ time: x.time, confidence: x.confidence })),
-  fakeoutSequence: chainResult.fakeouts.map(x => ({ tease: x.teaseStart, collapse: x.collapseTime, trueDrop: x.realDropStart })),
-  refinedSegmentTypes: [...new Set(refined.map(x => x.type))]
-}, null, 2));
-
 const abruptChain = makeFrames(80, t => {
   if (t >= 10 && t < 12) return profile(0.76, 0.78, 0.12);
   if (t >= 12 && t < 15) return profile(0.11, 0.07, 0.01);
@@ -129,3 +122,11 @@ const separatedSustainedRuns = makeFrames(70, t => {
 const separatedRunsResult = engine.analyze(separatedSustainedRuns, 70, 150);
 assert.ok(separatedRunsResult.entries.length >= 2,
   'a multi-second pullback must split two sustained low-end runs instead of bridging them into one Drop');
+
+console.log('Drop-evolution regression tests passed');
+console.log(JSON.stringify({
+  gradualEntry: gradualResult.entries.map(x => ({ time: x.time, confidence: x.confidence })),
+  fakeoutSequence: chainResult.fakeouts.map(x => ({ tease: x.teaseStart, collapse: x.collapseTime, trueDrop: x.realDropStart })),
+  refinedSegmentTypes: [...new Set(refined.map(x => x.type))],
+  repeatedDropEntries: repeatedEntries.map(x => ({ start: x.start, entryTime: x.dropEntryTime }))
+}, null, 2));
