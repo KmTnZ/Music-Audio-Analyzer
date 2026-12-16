@@ -8,6 +8,7 @@
   <title>Music Audio Analyzer</title>
   <link rel="stylesheet" href="./src/styles.css">
   <script src="./src/edm-structure.js" defer></script>
+  <script src="./src/segment-style.js" defer></script>
   <script src="./src/app.js" defer></script>
 </head>
 <body>
@@ -47,7 +48,12 @@
         </div>
         <div class="chart-section"><div class="section-heading compact"><h2>能量与频段变化</h2><span class="subtle">基于原始混音</span></div><canvas id="energy" class="chart" width="1200" height="220"></canvas><div class="legend"><span><i class="swatch purple"></i>RMS</span><span><i class="swatch teal"></i>低频</span><span><i class="swatch" style="background:#5b9dff"></i>中频</span><span><i class="swatch amber"></i>高频</span></div></div>
         <div class="chart-section"><div class="section-heading compact"><h2>全曲连续分段</h2><span class="subtle">从 0 秒覆盖至总时长 · 无重叠 / 无空隙</span></div><div id="timeline" class="timeline"><span class="empty-hint">分析后按 Intro / Build-up / Drop / Breakdown 等结构连续覆盖全曲</span></div><div class="legend"><span><i class="swatch purple"></i>能量转折候选</span><span><i class="swatch red"></i>高能量 / 可能的 Drop</span><span><i class="swatch teal"></i>低能量 / 可能的 Breakdown</span></div></div>
-        <div class="chart-section"><h2>检测事件与候选段落</h2><div id="events" class="event-list empty-hint">尚未分析</div></div>
+        <div class="chart-section"><h2>检测事件与候选段落</h2><div id="events" class="event-list empty-hint">尚未分析</div>
+        <div class="chart-section segment-style-section">
+          <div class="section-heading compact"><h2>逐段风格画像</h2><span class="subtle">每个区间独立分析 · 声学证据优先</span></div>
+          <p class="style-disclaimer">这里分析的是每一段的低频重心、亮度、频谱纹理和动态变化。它们是可解释的声学画像，不会把未经模型验证的推测冒充成 Riddim、Color Bass 等确定流派。</p>
+          <div id="segmentStyles" class="segment-style-list"><span class="empty-hint">分析音频后生成每一段的独立画像</span></div>
+        </div></div>
         <p id="generalStatus" class="status-line" role="status" aria-live="polite"></p>
       </section>
       <section class="panel">
