@@ -133,8 +133,12 @@
         const attackLow = windowMean(bins, i, i + attackN, 'low');
         const attackFlux = windowMean(bins, i, i + attackN, 'flux');
         const activity = b => b.rms + 0.55 * b.low + 0.08 * b.flux;
+        const baselineActivity = windowMean(bins, i - preN, i, 'rms') +
+          0.55 * windowMean(bins, i - preN, i, 'low') +
+          0.08 * windowMean(bins, i - preN, i, 'flux');
         if (activity(bins[i]) <= activity(bins[i - 1]) ||
-            activity(bins[i]) < activity(bins[Math.min(bins.length - 1, i + 1)])) continue;
+            activity(bins[i]) < activity(bins[Math.min(bins.length - 1, i + 1)]) ||
+            activity(bins[i]) < baselineActivity * 1.15) continue;
         const cues = [ratio(attackRms, beforeRms) >= 1.16, ratio(attackLow, beforeLow) >= 1.18,
           ratio(attackFlux, beforeFlux) >= 1.28].filter(Boolean).length;
         if (cues < 2 || attackRms < quantile(bins.map(x => x.rms), 0.42)) continue;
