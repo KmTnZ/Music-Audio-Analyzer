@@ -1,6 +1,25 @@
 (()=>{'use strict';
 const $=id=>document.getElementById(id);
-const state={file:null,buffer:null,analysis:null,tracks:[],cancel:false,progress:null,libraryId:null,loadToken:0};
+const state={file:null,buffer:null,analysis:null,tracks:[],cancel:false,progress:null,libraryId:null,loadToken:0,fakeDropSettings:null};
+const FAKE_DROP_STORAGE_KEY='music-analyzer.fake-drop-settings.v1';
+const DEFAULT_FAKE_DROP_SETTINGS={confidenceMin:0.57,attackRmsMin:1.28,attackFluxMin:1.45,collapseRmsMax:0.76,collapseLowMax:0.60,colourShiftMin:0.16,teaseMaxSeconds:4,dedupeDistance:4,buildWeight:0.10,attackWeight:0.16,collapseWeight:0.18,recoveryWeight:0.18,partialWeight:0.10};
+const FAKE_DROP_CONTROLS=[
+ ['confidenceMin','最低置信阈值',0.35,0.86,0.01,'越高越保守，减少误报'],
+ ['attackRmsMin','攻击能量门槛',1.05,1.8,0.01,'短暂释放需要达到的 RMS 倍率'],
+ ['attackFluxMin','攻击起音门槛',1.05,2.8,0.01,'越高越不容易把普通变化当作假释放'],
+ ['collapseRmsMax','撤回 RMS 上限',0.45,0.95,0.01,'越低要求假释放后能量下降越明显'],
+ ['collapseLowMax','撤回低频上限',0.3,0.9,0.01,'越低要求低频撤退越明显'],
+ ['colourShiftMin','音色差异门槛',0.05,0.4,0.01,'越高越要求 Fake Drop 与真 Drop 音色不同'],
+ ['teaseMaxSeconds','假释放最长时长',1.5,6,0.1,'限制短暂 Drop-like 片段的最长长度'],
+ ['dedupeDistance','重复事件间隔',1,8,0.1,'越大越容易合并相近的重复候选'],
+ ['buildWeight','铺垫证据权重',0,0.3,0.01,'张力 / 能量上升的贡献'],
+ ['attackWeight','攻击证据权重',0,0.3,0.01,'短时攻击强度的贡献'],
+ ['collapseWeight','撤回证据权重',0,0.3,0.01,'能量和低频撤回的贡献'],
+ ['recoveryWeight','真 Drop 回归权重',0,0.3,0.01,'后续持续低频回归的贡献'],
+ ['partialWeight','部分释放权重',0,0.3,0.01,'Fake Drop 与真 Drop 的低频 / 音色差异贡献']
+];
+function loadFakeDropSettings(){try{const saved=JSON.parse(localStorage.getItem(FAKE_DROP_STORAGE_KEY)||'{}');return {...DEFAULT_FAKE_DROP_SETTINGS,...(window.FakeDrop?.normalizeSettings(saved)||saved)}}catch(_){return {...DEFAULT_FAKE_DROP_SETTINGS}}}
+state.fakeDropSettings=loadFakeDropSettings();
 const audio=$('audio'),fileInput=$('audioFile'),drop=$('dropzone');
 const fmt=s=>{if(!Number.isFinite(s))return'—';const m=Math.floor(s/60),sec=Math.floor(s%60);return String(m).padStart(2,'0')+':'+String(sec).padStart(2,'0')};
 const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
@@ -161,7 +180,37 @@ function renderSegmentStyles(a){
   card.append(top,title,tags,metrics,tonal,evidence,confidence,note);host.appendChild(card);
  });
 }
-function renderResults(a){if(!Array.isArray(a.segments)||!a.segments.length)a.segments=[{start:0,end:a.duration,type:'main',label:'Full-track fallback · structure unavailable',confidence:.2,evidence:['结构分段引擎未返回有效区间；当前显示全曲连续兜底区间']}];$('tempo').textContent=a.bpm||'—';$('tempoConfidence').textContent=a.bpm?(a.tempoConfidence>=.55?'较明显的节奏周期':'节奏周期较弱'):'未检测到稳定节奏';$('tempo').title='基于起音强度自相关估计；置信程度 '+Math.round((a.tempoConfidence||0)*100)+'%。复杂切分与半拍/双倍速度可能造成歧义。';$('durationMetric').textContent=a.duration.toFixed(1);$('rms').textContent=a.avgRms.toFixed(3);$('dyn').textContent=a.dynamicRangeDb.toFixed(1);drawEnergy(a.frames);const t=$('timeline');t.innerHTML='';a.segments.forEach(s=>{const el=document.createElement('button');el.className='segment '+s.type;el.style.left=s.start/a.duration*100+'%';el.style.width=(s.end-s.start)/a.duration*100+'%';el.style.background=({intro:'#4776b8',build:'#6557b6',drop:'#a64760',break:'#287e79',outro:'#4776b8',main:'#46546d',fake_drop:'#e39a3b',fakeout_gap:'#8e7652'})[s.type];el.title=s.label+' · '+fmt(s.start)+'–'+fmt(s.end)+' · relative contrast '+Math.round(s.confidence*100)+'%';el.innerHTML='<span>'+s.label+'</span>';el.addEventListener('click',()=>{seekTo(s.start);audio.play().catch(()=>{})});t.appendChild(el)});ensureTimelinePlayhead();updatePlayheads();renderSegmentStyles(a);$('events').innerHTML='';const merged=[...(a.structure?.microEvents||[]),...a.events.slice(0,18).map(e=>({...e,label:'Onset candidate',confidence:e.confidence||.35}))].sort((x,y)=>x.time-y.time);merged.slice(0,64).forEach(e=>{const row=document.createElement('div');row.className='event-row';const title=document.createElement('span');title.textContent=e.label||'Event candidate';const detail=document.createElement('span');detail.className='event-details';detail.textContent=['fake_drop_candidate','fake_drop_sequence_candidate'].includes(e.type)?fmt(e.teaseStart)+' tease → '+fmt(e.collapseTime)+' cut → '+fmt(e.realDropStart)+' real Drop · '+Math.round((e.confidence||0)*100)+'%':fmt(e.time)+' · '+Math.round((e.confidence||0)*100)+'%';row.append(title,detail);row.addEventListener('click',()=>{seekTo(e.time);audio.play().catch(()=>{})});$('events').appendChild(row)});$('results')?.classList.remove('hidden');$('aiBtn').disabled=false;$('addTrackBtn').disabled=false;$('downloadReportBtn').disabled=false}
+function renderResults(a){if($('fakeDropCandidateCount'))$('fakeDropCandidateCount').textContent=String(a.structure?.fakeDrops?.length||0);if(!Array.isArray(a.segments)||!a.segments.length)a.segments=[{start:0,end:a.duration,type:'main',label:'Full-track fallback · structure unavailable',confidence:.2,evidence:['结构分段引擎未返回有效区间；当前显示全曲连续兜底区间']}];$('tempo').textContent=a.bpm||'—';$('tempoConfidence').textContent=a.bpm?(a.tempoConfidence>=.55?'较明显的节奏周期':'节奏周期较弱'):'未检测到稳定节奏';$('tempo').title='基于起音强度自相关估计；置信程度 '+Math.round((a.tempoConfidence||0)*100)+'%。复杂切分与半拍/双倍速度可能造成歧义。';$('durationMetric').textContent=a.duration.toFixed(1);$('rms').textContent=a.avgRms.toFixed(3);$('dyn').textContent=a.dynamicRangeDb.toFixed(1);drawEnergy(a.frames);const t=$('timeline');t.innerHTML='';a.segments.forEach(s=>{const el=document.createElement('button');el.className='segment '+s.type;el.style.left=s.start/a.duration*100+'%';el.style.width=(s.end-s.start)/a.duration*100+'%';el.style.background=({intro:'#4776b8',build:'#6557b6',drop:'#a64760',break:'#287e79',outro:'#4776b8',main:'#46546d',fake_drop:'#e39a3b',fakeout_gap:'#8e7652'})[s.type];el.title=s.label+' · '+fmt(s.start)+'–'+fmt(s.end)+' · relative contrast '+Math.round(s.confidence*100)+'%';el.innerHTML='<span>'+s.label+'</span>';el.addEventListener('click',()=>{seekTo(s.start);audio.play().catch(()=>{})});t.appendChild(el)});ensureTimelinePlayhead();updatePlayheads();renderSegmentStyles(a);$('events').innerHTML='';const merged=[...(a.structure?.microEvents||[]),...a.events.slice(0,18).map(e=>({...e,label:'Onset candidate',confidence:e.confidence||.35}))].sort((x,y)=>x.time-y.time);merged.slice(0,64).forEach(e=>{const row=document.createElement('div');row.className='event-row';const title=document.createElement('span');title.textContent=e.label||'Event candidate';const detail=document.createElement('span');detail.className='event-details';detail.textContent=['fake_drop_candidate','fake_drop_sequence_candidate'].includes(e.type)?fmt(e.teaseStart)+' tease → '+fmt(e.collapseTime)+' cut → '+fmt(e.realDropStart)+' real Drop · '+Math.round((e.confidence||0)*100)+'%':fmt(e.time)+' · '+Math.round((e.confidence||0)*100)+'%';row.append(title,detail);row.addEventListener('click',()=>{seekTo(e.time);audio.play().catch(()=>{})});$('events').appendChild(row)});$('results')?.classList.remove('hidden');$('aiBtn').disabled=false;$('addTrackBtn').disabled=false;$('downloadReportBtn').disabled=false}
+function persistFakeDropSettings(){try{localStorage.setItem(FAKE_DROP_STORAGE_KEY,JSON.stringify(state.fakeDropSettings))}catch(error){status('参数无法写入本地存储：'+error.message)}}
+function renderFakeDropControls(){
+ const host=$('fakeDropControls');if(!host)return;host.innerHTML='';
+ FAKE_DROP_CONTROLS.forEach(([key,label,min,max,step,help])=>{
+  const row=document.createElement('div');row.className='tuning-control';
+  const head=document.createElement('div');head.className='tuning-control-head';
+  const name=document.createElement('label');name.htmlFor='fd-'+key;name.textContent=label;
+  const value=document.createElement('output');value.id='fd-value-'+key;value.textContent=Number(state.fakeDropSettings[key]).toFixed(step<0.1?2:1);
+  head.append(name,value);
+  const input=document.createElement('input');input.type='range';input.id='fd-'+key;input.min=min;input.max=max;input.step=step;input.value=state.fakeDropSettings[key];input.addEventListener('input',()=>{
+   state.fakeDropSettings[key]=Number(input.value);value.textContent=Number(input.value).toFixed(step<0.1?2:1);persistFakeDropSettings();scheduleFakeDropPreview();
+  });
+  const note=document.createElement('small');note.textContent=help;row.append(head,input,note);host.appendChild(row);
+ });
+}
+let fakeDropPreviewTimer=null;
+function scheduleFakeDropPreview(){
+ if(!state.analysis||!state.analysis.frames?.length){$('fakeDropTuningStatus').textContent='参数已保存；载入并分析音频后即可实时预览';return}
+ $('fakeDropTuningStatus').textContent='正在根据当前参数重新计算 Fake Drop…';
+ clearTimeout(fakeDropPreviewTimer);
+ fakeDropPreviewTimer=setTimeout(()=>{
+  try{
+   const a=state.analysis;const edm=window.EDMStructure.analyze(a,state.fakeDropSettings);a.structure=edm;a.segments=edm.segments||a.segments;
+   if(window.SegmentStyle)a.segmentStyles=window.SegmentStyle.analyze(a.segments,a.structure,a);
+   renderResults(a);$('fakeDropTuningStatus').textContent='已实时更新 · '+(edm.fakeDrops?.length||0)+' 个 Fake Drop 候选';
+  }catch(error){$('fakeDropTuningStatus').textContent='预览失败：'+error.message}
+ },90);
+}
+function resetFakeDropSettings(){state.fakeDropSettings={...DEFAULT_FAKE_DROP_SETTINGS};persistFakeDropSettings();renderFakeDropControls();scheduleFakeDropPreview();$('fakeDropTuningStatus').textContent='已恢复默认参数'}
+function exportFakeDropSettings(){const payload={schema:'music-analyzer.fake-drop-settings',version:1,exportedAt:new Date().toISOString(),settings:{...state.fakeDropSettings}};const json=JSON.stringify(payload,null,2);if(navigator.clipboard?.writeText){navigator.clipboard.writeText(json).then(()=>$('fakeDropTuningStatus').textContent='JSON 已复制到剪贴板').catch(()=>download('fake-drop-settings.json',json,'application/json'))}else download('fake-drop-settings.json',json,'application/json')}
 async function loadFile(file,options={}){
  if(!file)return;
  const token=++state.loadToken;
@@ -188,7 +237,7 @@ async function runAnalysis(){
   let structureWarning='';
   if(window.EDMStructure){
    try{
-    const edm=window.EDMStructure.analyze(a);a.structure=edm;
+    const edm=window.EDMStructure.analyze(a,state.fakeDropSettings);a.structure=edm;
     if(Array.isArray(edm.segments)&&edm.segments.length){
      a.segments=edm.segments;
     }else{
@@ -217,5 +266,5 @@ $('addTrackBtn').addEventListener('click',()=>{if(!state.analysis)return;state.t
 $('compareBtn').addEventListener('click',()=>{$('compareReport').textContent=JSON.stringify(state.tracks,null,2)+'\n\nCompare the measured descriptors above; a semantic synthesis model can be connected in a later version.'});
 $('downloadReportBtn').addEventListener('click',()=>{if(state.analysis)download('analysis-report.txt',JSON.stringify({file:state.file.name,summary:{bpm:state.analysis.bpm,duration:state.analysis.duration,averageRms:state.analysis.avgRms,dynamicRangeDb:state.analysis.dynamicRangeDb,onsetDensity:state.analysis.onsetDensity},candidates:state.analysis.segments,fakeDrops:state.analysis.structure?.fakeDrops||[],dropEvolution:state.analysis.structure?.dropEvolution||null,segmentStyles:state.analysis.segmentStyles||null},null,2),'text/plain')});
 $('aiBtn').addEventListener('click',async()=>{const key=$('apiKey').value.trim();if(!key)return $('aiStatus').textContent='请先填写 DeepSeek API Key';if(!state.analysis)return;$('aiBtn').disabled=true;$('aiStatus').textContent='正在请求 DeepSeek…';try{const payload={duration:state.analysis.duration,bpm:state.analysis.bpm,avgRms:state.analysis.avgRms,dynamicRangeDb:state.analysis.dynamicRangeDb,onsetDensity:state.analysis.onsetDensity,segments:state.analysis.segments,segment_style_profiles:state.analysis.segmentStyles?.segments||[],structure_boundaries:state.analysis.structure?.boundaries||[],segmentation_diagnostics:state.analysis.structure?.diagnostics||{},structure_events:state.analysis.structure?.microEvents||[],fake_drop_events:state.analysis.structure?.fakeDrops||[],drop_evolution:{entries:state.analysis.structure?.dropEvolution?.entries||[],fakeout_sequences:state.analysis.structure?.dropEvolution?.fakeouts||[],diagnostics:state.analysis.structure?.dropEvolution?.diagnostics||{}},events:state.analysis.events.slice(0,60)};const res=await fetch('https://api.deepseek.com/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},body:JSON.stringify({model:$('model').value,temperature:.3,messages:[{role:'system',content:'You are an electronic dance music arrangement analyst. Focus first on accurate time-based segmentation: Intro, Build-up, Pre-drop, Drop, Drop A/B or mid-drop switch, Breakdown, Bridge, Outro. Use supplied multi-feature interval evidence (RMS, Sub-bass, Bass, low-mid, mid, high-mid, air, spectral centroid, flux, flatness, rolloff and zero-crossing rate). Treat Foote-style self-similarity boundaries as candidate evidence; verify full-track coverage and do not invent boundaries from a beat grid. Also use energy trend, phrase alignment and within-Drop spectral changes. Distinguish measured facts from hypotheses. Never equate loudness alone with a Drop. A Drop hypothesis should be supported by multiple cues; a Build-up should show sustained rising tension/activity; a Breakdown should show a meaningful energy/texture release. For fake drops, distinguish a short drop-like tease followed by a clear energy/low-end pullback and a later sustained full-bass return from an ordinary pre-drop break. Use supplied fake_drop_events as candidate evidence, but do not call every brief energy dip a fakeout. Distinguish a filtered/partial tease, a short mini-drop that is cut off, and a two-stage real drop where bass stays present and the groove continues developing. Do not invent exact sound-design techniques, instruments, genre or section labels unsupported by the data. Analyze every supplied segment_style_profile independently: describe its low-end balance, brightness, spectral texture and motion; compare it with the rest of this track; and explicitly say when chroma, harmony or a trained genre model is missing. Treat descriptive acoustic tags as evidence, not proof of Riddim, Color Bass or Melodic Dubstep. Return a concise timecoded table with start/end, best label, confidence (low/medium/high), supporting evidence and uncertainty; then identify likely phrase/transition points and explain any ambiguous boundaries. Treat this browser DSP output as candidate evidence, not ground truth.'},{role:'user',content:'Analyze this electronic track. Focus: '+$('focus').value+'\nMeasured data and heuristic candidates:\n'+JSON.stringify(payload)}]})});if(!res.ok)throw Error('HTTP '+res.status+' — browser CORS or API configuration may block this request');const data=await res.json();$('aiReport').textContent=data.choices?.[0]?.message?.content||'No report returned';$('aiStatus').textContent='报告已生成'}catch(e){$('aiStatus').textContent='请求失败：'+e.message}finally{$('aiBtn').disabled=false}});
-ensureProgress();setupPlayheads();updatePlayheads();refreshLibrary();
+ensureProgress();setupPlayheads();updatePlayheads();renderFakeDropControls();$('clearFakeDropSettings').addEventListener('click',resetFakeDropSettings);$('exportFakeDropSettings').addEventListener('click',exportFakeDropSettings);refreshLibrary();
 })();
