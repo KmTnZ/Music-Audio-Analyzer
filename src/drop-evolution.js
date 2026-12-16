@@ -196,7 +196,8 @@
         const start = unique[i], end = unique[i + 1], mid = (start + end) / 2;
         const tease = fakeouts.find(x => mid >= x.teaseStart && mid < x.collapseTime);
         const gap = fakeouts.find(x => mid >= x.collapseTime && mid < x.realDropStart);
-        const entry = entries.filter(x => x.time <= mid).sort((a, b) => b.time - a.time)[0];
+        const entry = entries.filter(x => x.time >= segment.start - 1e-6 && x.time < segment.end - 1e-6)
+          .sort((a, b) => b.confidence - a.confidence)[0];
         const part = { ...segment, start, end };
         if (tease) {
           part.type = 'fake_drop'; part.label = 'Fake Drop / drop-tease candidate';
