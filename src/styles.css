@@ -225,3 +225,27 @@ body{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
 }
 
 .tuning-panel #exportFakeDropSettings{background:#252342;border:1px solid #514a80;color:#d8d1ff;box-shadow:none}
+
+/* Settings and opt-in developer tools */
+.settings-dialog{position:fixed;inset:0;z-index:1000;display:none;align-items:center;justify-content:center;padding:18px;background:#050811c9;backdrop-filter:blur(8px)}
+.settings-dialog.is-open{display:flex}
+.settings-card{width:min(560px,100%);max-height:min(82vh,760px);overflow:auto;padding:20px;border:1px solid var(--color-border-strong,#3b4965);border-radius:18px;background:#111827;box-shadow:0 24px 80px #0008}
+.settings-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:18px}
+.settings-heading h2{margin:2px 0 5px}
+.settings-option{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:14px 0;border-top:1px solid var(--color-border-subtle,#293247);border-bottom:1px solid var(--color-border-subtle,#293247)}
+.settings-option strong{font-size:13px}.settings-option p{margin:4px 0 0;font-size:11px}
+.switch-control{position:relative;display:inline-flex;align-items:center;flex-shrink:0;cursor:pointer}
+.switch-control input{position:absolute;opacity:0;width:1px;height:1px}
+.switch-track{width:46px;height:26px;border-radius:99px;background:#354158;transition:background-color .16s ease}
+.switch-track::after{content:"";display:block;width:20px;height:20px;margin:3px;border-radius:50%;background:#e8ecf5;transition:transform .16s ease}
+.switch-control input:checked+.switch-track{background:#7163d7}
+.switch-control input:checked+.switch-track::after{transform:translateX(20px)}
+.switch-control input:focus-visible+.switch-track{outline:2px solid #c4baff;outline-offset:3px}
+.developer-details{margin-top:14px;padding:12px;border:1px solid #3b365f;border-radius:12px;background:linear-gradient(145deg,#17172a,#101725)}
+.developer-details[hidden]{display:none!important}
+.developer-details>summary{display:flex;flex-direction:column;gap:4px;cursor:pointer;min-height:40px;justify-content:center;font-size:13px;font-weight:650}
+.developer-details>summary small{font-size:10px;font-weight:400;color:var(--muted)}
+.settings-footnote{margin:16px 0 0;color:var(--muted);font-size:10px;line-height:1.6}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+@media(max-width:560px){.settings-dialog{padding:8px;align-items:flex-end}.settings-card{max-height:88vh;padding:16px;border-radius:18px 18px 10px 10px}}
+@media(prefers-reduced-motion:reduce){.switch-track,.switch-track::after{transition:none}}
