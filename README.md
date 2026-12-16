@@ -76,7 +76,7 @@ The current engine uses interpretable browser-side signal processing and does **
 
 The Drop pipeline now has a dedicated trajectory pass in `src/drop-evolution.js`, separate from the macro-level self-similarity segmenter and the original short-hit Fake Drop detector.
 
-- **Gradual entry:** 0.5-second analysis windows track RMS, Sub/Bass energy, bass share and spectral activity. A candidate needs a multi-window upward trajectory plus sustained low-end/energy after the ramp; one loud transient is not enough.
+- **Gradual and abrupt entry:** 0.5-second analysis windows track RMS, Sub/Bass energy, bass share and spectral activity. Gradual entries need a multi-window upward trajectory; abrupt entries need a sustained active run with brief internal bass omissions bridged. Both require persistent low-end/energy, so one loud transient is not enough.
 - **Multi-stage Fakeout:** short release gestures are evaluated independently from the later true Drop. Multiple teaser → pullback events can point to the same eventual Drop, with a wider phrase-aware search horizon.
 - **Timeline integration:** candidate events split the existing full-track intervals without intentionally creating gaps or overlaps. Later Breakdown and Build-up intervals are protected from being relabelled merely because an earlier Drop was found.
 - **Evidence transparency:** scores are heuristic evidence strength, not calibrated probabilities. The app still requires listening and manually annotated tracks to establish real-world precision and recall.
