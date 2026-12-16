@@ -136,8 +136,38 @@ for (const frame of recurringVariation.frames) {
     });
   }
 }
-assert.equal(detector.detect(recurringVariation.frames, recurringVariation.duration, recurringVariation.bpm).length, 0,
-  'a teaser motif that returns later as a Drop variation must not be labelled fakeout');
+const recurringEvents = detector.detect(recurringVariation.frames, recurringVariation.duration, recurringVariation.bpm);
+assert.equal(recurringEvents.length, 1,
+  'a later recurring variation must not veto a clear teaser-to-real-Drop colour contrast');
+assert.ok(recurringEvents[0].features.spectralColourDistance >= 0.16,
+  'the primary spectral-colour evidence should remain independently visible');
+
+const textureOnly = createTrack('filtered-fake');
+for (const frame of textureOnly.frames) {
+  if (frame.t >= 26 && frame.t < 29) {
+    Object.assign(frame, {
+      rms: 0.83, low: 0.90, mid: 0.35, high: 0.30,
+      sub: 0.50, bass: 0.50, lowMid: 0.20, highMid: 0.15,
+      air: 0.08, flux: 0.10,
+      centroid: 7200, flatness: 0.62, rolloff: 0.92, zcr: 0.18
+    });
+  }
+  if (frame.t >= 29 && frame.t < 30) {
+    Object.assign(frame, {
+      centroid: 500, flatness: 0.01, rolloff: 0.05, zcr: 0.005
+    });
+  }
+  if (frame.t >= 33 && frame.t < 60) {
+    Object.assign(frame, {
+      centroid: 1500, flatness: 0.04, rolloff: 0.24, zcr: 0.025
+    });
+  }
+}
+const textureEvents = detector.detect(textureOnly.frames, textureOnly.duration, textureOnly.bpm);
+assert.equal(textureEvents.length, 1,
+  'spectral texture contrast should detect a fakeout even when band balance is similar');
+assert.ok(textureEvents[0].features.spectralTextureDistance > 0.4,
+  'centroid, flatness, rolloff and zero-crossing contrast should be recorded');
 
 const plainBreak = createTrack('plain-break');
 assert.equal(detector.detect(plainBreak.frames, plainBreak.duration, plainBreak.bpm).length, 0,
