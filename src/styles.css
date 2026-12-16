@@ -44,3 +44,9 @@ canvas{width:100%;display:block;background:#0b101a;border:1px solid #202a3d;bord
 .segment-style-confidence{display:inline-block;margin-top:7px;color:#8fd8cf;font-size:10px}
 .segment-style-note{color:#8794ad;margin-top:5px}
 @media(max-width:650px){.segment-style-top{flex-direction:column;gap:3px}.segment-style-top span{white-space:normal}}
+
+
+/* Fake-drop / fakeout timeline stages */
+.segment.fake_drop{background:#e39a3b!important;border:1px solid #ffd38a;color:#211506;opacity:.95}
+.segment.fakeout_gap{background:#8e7652!important;border:1px dashed #d8bd91;color:#fff2d8;opacity:.92}
+.segment.fake_drop span,.segment.fakeout_gap span{font-weight:750;text-shadow:0 1px 2px #0003}
