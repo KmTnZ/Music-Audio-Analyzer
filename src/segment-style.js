@@ -44,6 +44,30 @@
     const local = collectBins(segment, analysis?.structure, analysis);
     const duration = Math.max(0, segment.end - segment.start);
     const sampleCount = local.length;
+    const localFrames = (analysis?.frames || []).filter(frame =>
+      Number(frame.t) >= segment.start - 1e-6 && Number(frame.t) < segment.end - 1e-6
+    );
+    const chromaFrames = localFrames.map(frame => frame.chroma).filter(vector =>
+      Array.isArray(vector) && vector.length === 12 && vector.every(Number.isFinite)
+    );
+    const pitchClasses = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
+    const chromaMean = Array(12).fill(0);
+    for (const vector of chromaFrames) for (let i = 0; i < 12; i++) chromaMean[i] += vector[i];
+    if (chromaFrames.length) for (let i = 0; i < 12; i++) chromaMean[i] /= chromaFrames.length;
+    const chromaSum = chromaMean.reduce((sum, value) => sum + value, 0);
+    if (chromaSum > 0) for (let i = 0; i < 12; i++) chromaMean[i] /= chromaSum;
+    const chromaEntropyRaw = -chromaMean.reduce((sum, value) => sum + (value > 0 ? value * Math.log(value) : 0), 0);
+    const chromaEntropy = chromaFrames.length ? chromaEntropyRaw / Math.log(12) : 0;
+    const chromaConcentration = chromaFrames.length ? clamp(1 - chromaEntropy, 0, 1) : 0;
+    const cosine = (a, b) => {
+      let dot = 0, aa = 0, bb = 0;
+      for (let i = 0; i < 12; i++) { dot += a[i] * b[i]; aa += a[i] * a[i]; bb += b[i] * b[i]; }
+      return dot / (Math.sqrt(aa * bb) || 1);
+    };
+    const chromaStability = chromaFrames.length
+      ? mean(chromaFrames.map(vector => cosine(vector, chromaMean))) : 0;
+    const dominantPitchClass = chromaFrames.length
+      ? pitchClasses[chromaMean.indexOf(Math.max(...chromaMean))] : null;
     const read = (key, fallback = 0) => {
       if (sampleCount && local.some(row => Number.isFinite(Number(row[key])))) {
         return average(local, key);
@@ -68,6 +92,9 @@
       flatness: read('flatness', segment.features?.spectralFlatness ?? 0),
       rolloff: read('rolloff', segment.features?.spectralRolloff ?? 0),
       zcr: read('zcr', segment.features?.zeroCrossingRate ?? 0),
+      chromaEntropy,
+      chromaConcentration,
+      chromaStability,
       energyTrend: Number(segment.features?.energyTrend ?? 0) || 0,
       bassTrend: Number(segment.features?.bassTrend ?? 0) || 0
     };
@@ -120,6 +147,20 @@
       evidence.push('频谱通量较低，短时变化较少');
     }
 
+    if (chromaFrames.length >= 3) {
+      if (chromaConcentration >= 0.22) {
+        tags.push('音高类分布较集中');
+        evidence.push('Chroma 音高类能量集中度较高');
+      }
+      if (chromaStability >= 0.78) {
+        tags.push('音高类分布较稳定');
+        evidence.push('段内 Chroma 轮廓保持相对稳定');
+      } else if (chromaStability <= 0.48) {
+        tags.push('音高类分布变化较多');
+        evidence.push('段内 Chroma 轮廓随时间变化明显');
+      }
+    }
+
     const lowEnd = features.bassRatio >= 0.56 || bassRank >= 0.78;
     const bright = centroidRank >= 0.76 || airRank >= 0.78;
     const noisy = flatnessRank >= 0.76;
@@ -161,6 +202,7 @@
       sampleCount,
       localOnsetDensity: round(localOnsetDensity, 3),
       onsetActivityVsTrack: round(onsetRelative, 2),
+      tonalProfile: chromaFrames.length >= 3 ? { dominantPitchClass, concentration: round(chromaConcentration, 3), stability: round(chromaStability, 3), note: 'Pitch-class evidence only; not a key or chord transcription.' } : { available: false, note: 'Chroma features unavailable for this segment.' },
       features: Object.fromEntries(Object.entries(features).map(([key, value]) => [key, round(value, 4)])),
       interpretation: enoughSamples
         ? '这是基于本段真实音频帧的声学画像；标签描述音色与频谱特征，不等同于人工确认的子流派。'
@@ -168,7 +210,7 @@
       modelStatus: {
         genreClassifier: 'not_run',
         reason: '当前基础引擎未加载 Discogs-EffNet / MAEST / CLAP 等预训练权重，未输出模型流派概率。',
-        missingEvidence: ['chroma / harmony', 'learned audio embedding', 'instrument or stem evidence']
+        missingEvidence: ['key / chord transcription', 'learned audio embedding', 'instrument or stem evidence']
       }
     };
   }
