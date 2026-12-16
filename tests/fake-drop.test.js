@@ -201,19 +201,6 @@ assert.ok(structureResult.segments.some(segment => segment.type === 'fake_drop')
 assert.ok(structureResult.segments.some(segment => segment.type === 'fakeout_gap'));
 assert.ok(structureResult.boundaries.some(boundary => boundary.type === 'real_drop_after_fakeout'));
 
-console.log('Fake-drop regression tests passed');
-console.log(JSON.stringify({
-  filteredFakeout: {
-    teaseStart: filteredEvent.teaseStart,
-    collapseTime: filteredEvent.collapseTime,
-    realDropStart: filteredEvent.realDropStart,
-    confidence: filteredEvent.confidence
-  },
-  miniDropPattern: miniEvents[0]?.pattern,
-  falsePositiveBreakEvents: 0,
-  splitSections: split.map(segment => ({ type: segment.type, start: segment.start, end: segment.end }))
-}, null, 2));
-
 const chainedFakeoutSegments = detector.splitSegments(
   [{ start: 0, end: 50, type: 'build', label: 'Build-up', confidence: 0.6, evidence: [] }],
   [
@@ -228,3 +215,17 @@ assert.ok(chainedFakeoutSegments.some(s => s.start === 20 && s.end === 22 && s.t
   'a later teaser must not be swallowed by the earlier event pullback');
 assert.ok(chainedFakeoutSegments.some(s => s.start === 12 && s.end === 20 && s.type === 'fakeout_gap'),
   'the interval between two teasers should remain a pullback');
+
+console.log('Fake-drop regression tests passed');
+console.log(JSON.stringify({
+  filteredFakeout: {
+    teaseStart: filteredEvent.teaseStart,
+    collapseTime: filteredEvent.collapseTime,
+    realDropStart: filteredEvent.realDropStart,
+    confidence: filteredEvent.confidence
+  },
+  miniDropPattern: miniEvents[0]?.pattern,
+  falsePositiveBreakEvents: 0,
+  splitSections: split.map(segment => ({ type: segment.type, start: segment.start, end: segment.end }))
+}, null, 2));
+
