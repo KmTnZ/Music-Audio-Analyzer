@@ -1,0 +1,319 @@
+(() => {
+  'use strict';
+
+  const clamp = (value, min = 0, max = 1) => Math.max(min, Math.min(max, value));
+  const mean = values => values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : 0;
+  const quantile = (values, q) => {
+    if (!values.length) return 0;
+    const sorted = [...values].sort((a, b) => a - b);
+    const p = clamp(q) * (sorted.length - 1);
+    const low = Math.floor(p), high = Math.ceil(p);
+    return sorted[low] + (sorted[high] - sorted[low]) * (p - low);
+  };
+  const ratio = (a, b) => a / Math.max(1e-5, b);
+  const round = (value, digits = 3) => Number((Number.isFinite(value) ? value : 0).toFixed(digits));
+
+  // Fine windows preserve the sub-phrase events that 0.8–1.6 s structure bins can blur.
+  function makeWindows(frames, duration, step = 0.25) {
+    const count = Math.max(1, Math.ceil(duration / step));
+    const windows = Array.from({ length: count }, () => ({
+      n: 0, rms: 0, low: 0, mid: 0, high: 0, sub: 0, bass: 0,
+      lowAbs: 0, midAbs: 0, highAbs: 0, bassShare: 0, flux: 0
+    }));
+
+    for (const frame of frames) {
+      const time = Number(frame.t);
+      if (!Number.isFinite(time) || time < 0 || time >= duration) continue;
+      const target = windows[Math.min(count - 1, Math.floor(time / step))];
+      const rms = Math.max(0, Number(frame.rms) || 0);
+      const low = Math.max(0, Number(frame.low) || 0);
+      const mid = Math.max(0, Number(frame.mid) || 0);
+      const high = Math.max(0, Number(frame.high) || 0);
+      const sub = Math.max(0, Number(frame.sub) || 0);
+      const bass = Math.max(0, Number(frame.bass) || 0);
+      const lowMid = Math.max(0, Number(frame.lowMid) || 0);
+      const highMid = Math.max(0, Number(frame.highMid) || 0);
+      const air = Math.max(0, Number(frame.air) || 0);
+      const totalPower = sub * sub + bass * bass + lowMid * lowMid +
+        (mid * mid) + highMid * highMid + air * air + 1e-8;
+
+      target.n++;
+      target.rms += rms;
+      target.low += low;
+      target.mid += mid;
+      target.high += high;
+      target.sub += sub;
+      target.bass += bass;
+      target.lowAbs += rms * (low || Math.sqrt(sub * sub + bass * bass));
+      target.midAbs += rms * mid;
+      target.highAbs += rms * (high || Math.sqrt(highMid * highMid + air * air));
+      target.bassShare += (sub * sub + bass * bass) / totalPower;
+      target.flux += Math.max(0, Number(frame.flux) || 0);
+    }
+
+    return windows.map((window, index) => {
+      const n = Math.max(1, window.n);
+      const result = { t: index * step, n };
+      for (const key of ['rms', 'low', 'mid', 'high', 'sub', 'bass',
+        'lowAbs', 'midAbs', 'highAbs', 'bassShare', 'flux']) {
+        result[key] = window[key] / n;
+      }
+      // A simple composite envelope helps find a brief drop-like gesture without
+      // letting raw loudness alone decide whether the gesture is a real Drop.
+      result.teaseActivity = result.rms + 0.28 * result.midAbs +
+        0.28 * result.highAbs + 0.05 * result.flux;
+      return result;
+    });
+  }
+
+  function averageWindow(windows, start, end) {
+    const selected = windows.slice(Math.max(0, start), Math.min(windows.length, end));
+    const keys = ['rms', 'low', 'mid', 'high', 'sub', 'bass', 'lowAbs',
+      'midAbs', 'highAbs', 'bassShare', 'flux', 'teaseActivity'];
+    const result = { count: selected.length };
+    for (const key of keys) result[key] = mean(selected.map(item => item[key]));
+    return result;
+  }
+
+  function detect(frames, duration, bpm = 0) {
+    if (!Array.isArray(frames) || frames.length < 40 || !(duration > 8)) return [];
+    const step = 0.25;
+    const windows = makeWindows(frames, duration, step);
+    if (windows.length < 36) return [];
+
+    const rmsValues = windows.map(item => item.rms);
+    const lowValues = windows.map(item => item.lowAbs);
+    const fluxValues = windows.map(item => item.flux);
+    const bassValues = windows.map(item => item.bassShare);
+    const rmsFloor = Math.max(1e-4, quantile(rmsValues, 0.65));
+    const lowFloor = Math.max(1e-5, quantile(lowValues, 0.65));
+    const fluxFloor = Math.max(1e-5, quantile(fluxValues, 0.65));
+    const bassTypical = quantile(bassValues, 0.55);
+
+    const maxTeaseSeconds = bpm > 0 ? clamp((60 / bpm) * 16, 3.0, 7.5) : 6.0;
+    const maxTeaseWindows = Math.round(maxTeaseSeconds / step);
+    const realSearchWindows = Math.round(8.0 / step);
+    const candidates = [];
+
+    for (let i = Math.round(5 / step); i < windows.length - Math.round(10 / step); i++) {
+      // A buildup is supporting context, not an absolute requirement that would
+      // reject a fakeout after a breakdown or a non-linear tension section.
+      const earlyBuild = averageWindow(windows, i - Math.round(5 / step), i - Math.round(2.5 / step));
+      const lateBuild = averageWindow(windows, i - Math.round(2.5 / step), i - 1);
+      const pre = averageWindow(windows, i - Math.round(1.5 / step), i);
+      if (!earlyBuild.count || !lateBuild.count || !pre.count) continue;
+      const buildRmsRise = ratio(lateBuild.rms, earlyBuild.rms);
+      const buildFluxRise = ratio(lateBuild.flux, earlyBuild.flux);
+      const buildPresent = buildRmsRise >= 1.055 || buildFluxRise >= 1.16 ||
+        (lateBuild.highAbs > earlyBuild.highAbs * 1.12 && lateBuild.flux >= earlyBuild.flux);
+
+      // Measure the first drop-like gesture over a compact attack window.
+      const teaseAttack = averageWindow(windows, i, i + 4);
+      if (!teaseAttack.count) continue;
+      const attackRms = ratio(teaseAttack.rms, pre.rms);
+      const attackHigh = ratio(teaseAttack.highAbs, pre.highAbs);
+      const attackMid = ratio(teaseAttack.midAbs, pre.midAbs);
+      const attackFlux = ratio(teaseAttack.flux, pre.flux);
+      const attackCues = [
+        attackRms >= 1.12,
+        attackHigh >= 1.18 || attackMid >= 1.20,
+        attackFlux >= 1.38
+      ].filter(Boolean).length;
+      if (attackCues < 2) continue;
+
+      // Find a real pullback after the teaser, not just the ordinary pre-drop break.
+      // The teaser itself must first have a measurable attack.
+      let collapseIndex = -1, collapseCost = Infinity;
+      const collapseFrom = i + 4;
+      const collapseTo = Math.min(windows.length - 4, i + maxTeaseWindows);
+      for (let j = collapseFrom; j <= collapseTo; j++) {
+        const gap = averageWindow(windows, j, j + 3);
+        if (gap.count < 2) continue;
+        const cost = gap.rms + 0.45 * gap.lowAbs + 0.08 * gap.flux;
+        if (cost < collapseCost) {
+          collapseCost = cost;
+          collapseIndex = j;
+        }
+      }
+      if (collapseIndex < 0) continue;
+
+      const tease = averageWindow(windows, i, collapseIndex);
+      const gap = averageWindow(windows, collapseIndex, collapseIndex + 3);
+      const teaseDuration = (collapseIndex - i) * step;
+      if (!tease.count || !gap.count || teaseDuration < 0.5 || teaseDuration > maxTeaseSeconds) continue;
+
+      const rmsRetreat = ratio(gap.rms, tease.rms);
+      const lowRetreat = ratio(gap.lowAbs, tease.lowAbs);
+      const fluxRetreat = ratio(gap.flux, tease.flux);
+      const collapseCues = [
+        rmsRetreat <= 0.76,
+        lowRetreat <= 0.60,
+        fluxRetreat <= 0.68
+      ].filter(Boolean).length;
+      const strongCollapse = rmsRetreat <= 0.84 && lowRetreat <= 0.72;
+      if (collapseCues < 2 && !strongCollapse) continue;
+
+      // A second, sustained low-end re-entry is required. This is the key safeguard
+      // against mistaking a normal pre-drop break or a single real Drop for a fakeout.
+      let realDropIndex = -1, realDrop = null, sustained = null;
+      for (let j = collapseIndex + 2; j < Math.min(windows.length - 10, collapseIndex + realSearchWindows); j++) {
+        const current = averageWindow(windows, j, j + 6);       // 1.5 s
+        const follow = averageWindow(windows, j + 6, j + 10);   // next 1.0 s
+        if (current.count < 5 || follow.count < 3) continue;
+        const lowRecovery = ratio(current.lowAbs, gap.lowAbs);
+        const energyRecovery = ratio(current.rms, gap.rms);
+        const bassReentry = current.bassShare >= Math.max(0.30, bassTypical * 0.92);
+        const fullLowEnd = current.lowAbs >= lowFloor * 0.78 &&
+          current.lowAbs >= tease.lowAbs * 0.90;
+        const persistent = follow.lowAbs >= current.lowAbs * 0.70 &&
+          follow.rms >= current.rms * 0.68;
+        if (lowRecovery >= 1.55 && energyRecovery >= 1.32 &&
+            bassReentry && fullLowEnd && persistent) {
+          realDropIndex = j;
+          realDrop = current;
+          sustained = follow;
+          break;
+        }
+      }
+      if (realDropIndex < 0) continue;
+
+      const teaseToDropLow = ratio(realDrop.lowAbs, tease.lowAbs);
+      const bassDifference = realDrop.bassShare - tease.bassShare;
+      const teaseIsPartial = teaseToDropLow >= 1.12 || bassDifference >= 0.075;
+      const shortTruncatedHit = teaseDuration <= 1.75 &&
+        collapseCues >= 2 && realDrop.bassShare >= tease.bassShare * 0.96;
+
+      // A short full-band hit can also be a fakeout, but only when it is cut off
+      // quickly and followed by a more persistent return. Longer full-energy sections
+      // are treated as possible staged drops, not automatically called fakeouts.
+      if (!teaseIsPartial && !shortTruncatedHit) continue;
+      if (!buildPresent && attackCues < 3) continue;
+
+      const buildScore = clamp((Math.max(buildRmsRise - 1, buildFluxRise - 1) - 0.04) / 0.45);
+      const attackScore = clamp((attackCues - 1) / 2);
+      const collapseScore = clamp((1 - rmsRetreat) * 0.70 + (1 - lowRetreat) * 0.30);
+      const recoveryScore = clamp((lowRecoveryRatio(realDrop, gap) - 1.2) / 1.7);
+      const partialScore = teaseIsPartial ? 1 : 0.55;
+      const confidence = clamp(
+        0.38 + 0.10 * buildScore + 0.16 * attackScore +
+        0.18 * collapseScore + 0.18 * recoveryScore + 0.10 * partialScore,
+        0.35, 0.86
+      );
+      if (confidence < 0.57) continue;
+
+      const teaseStart = windows[i].t;
+      const collapseTime = windows[collapseIndex].t;
+      const realDropStart = windows[realDropIndex].t;
+      const pattern = teaseIsPartial ? 'filtered_or_partial_tease_then_gap' : 'short_mini_drop_then_gap';
+      candidates.push({
+        type: 'fake_drop_candidate',
+        label: 'Fake Drop → pullback → real Drop',
+        time: teaseStart,
+        teaseStart,
+        teaseEnd: collapseTime,
+        collapseTime,
+        realDropStart,
+        gapDuration: Math.max(0, realDropStart - collapseTime),
+        pattern,
+        confidence: round(confidence, 2),
+        evidence: [
+          buildPresent ? '前段存在铺垫 / 张力上升' : '假释放前存在明显的短时攻击',
+          '出现短暂的 Drop-like 能量 / 频谱 / 起音变化',
+          '假释放后低频与整体能量明显撤回',
+          '随后出现持续的低频与能量重新进入'
+        ],
+        features: {
+          buildRmsRise: round(buildRmsRise, 3),
+          buildFluxRise: round(buildFluxRise, 3),
+          attackRmsRatio: round(attackRms, 3),
+          attackHighRatio: round(attackHigh, 3),
+          attackMidRatio: round(attackMid, 3),
+          attackFluxRatio: round(attackFlux, 3),
+          teaseDuration: round(teaseDuration, 2),
+          gapRmsRatio: round(rmsRetreat, 3),
+          gapLowEndRatio: round(lowRetreat, 3),
+          gapFluxRatio: round(fluxRetreat, 3),
+          realDropLowRecovery: round(ratio(realDrop.lowAbs, gap.lowAbs), 3),
+          realDropVsTeaseLow: round(teaseToDropLow, 3),
+          realDropBassShare: round(realDrop.bassShare, 3),
+          teaseBassShare: round(tease.bassShare, 3),
+          realDropSustainRatio: round(ratio(sustained.lowAbs, realDrop.lowAbs), 3)
+        }
+      });
+    }
+
+    // Keep the strongest explanation for an overlapping fakeout sequence.
+    candidates.sort((a, b) => b.confidence - a.confidence);
+    const chosen = [];
+    for (const candidate of candidates) {
+      if (chosen.every(existing =>
+        Math.abs(existing.teaseStart - candidate.teaseStart) >= 4.0 &&
+        candidate.teaseStart >= existing.realDropStart - 1.0
+      )) chosen.push(candidate);
+    }
+    return chosen.sort((a, b) => a.teaseStart - b.teaseStart);
+  }
+
+  function lowRecoveryRatio(realDrop, gap) {
+    return realDrop.lowAbs / Math.max(1e-5, gap.lowAbs);
+  }
+
+  function splitSegments(segments, events, duration) {
+    if (!Array.isArray(segments) || !segments.length || !events?.length) return segments || [];
+    const result = [];
+
+    for (const segment of segments) {
+      const cuts = [segment.start, segment.end];
+      for (const event of events) {
+        for (const time of [event.teaseStart, event.collapseTime, event.realDropStart]) {
+          if (time > segment.start + 1e-6 && time < segment.end - 1e-6) cuts.push(time);
+        }
+      }
+      cuts.sort((a, b) => a - b);
+      const uniqueCuts = cuts.filter((time, index) => index === 0 || time - cuts[index - 1] > 1e-6);
+
+      for (let i = 0; i < uniqueCuts.length - 1; i++) {
+        const start = uniqueCuts[i], end = uniqueCuts[i + 1];
+        if (end - start <= 1e-5) continue;
+        const middle = (start + end) / 2;
+        const fakeout = events.find(event => middle >= event.teaseStart && middle < event.realDropStart);
+        let part = { ...segment, start, end };
+
+        if (fakeout && middle < fakeout.collapseTime) {
+          part.type = 'fake_drop';
+          part.label = 'Fake Drop / drop-tease candidate';
+          part.confidence = fakeout.confidence;
+          part.evidence = [...(segment.evidence || []), '短暂的 Drop-like 假释放，随后发生明显撤回'];
+          part.fakeoutPattern = fakeout.pattern;
+        } else if (fakeout) {
+          part.type = 'fakeout_gap';
+          part.label = 'Fakeout gap / pre-drop break';
+          part.confidence = fakeout.confidence;
+          part.evidence = [...(segment.evidence || []), '假释放后的低频撤回 / 二次蓄力区'];
+          part.fakeoutPattern = fakeout.pattern;
+        } else {
+          const followsFakeout = events.find(event => Math.abs(start - event.realDropStart) < 1e-5);
+          if (followsFakeout) {
+            part.type = 'drop';
+            part.label = 'True Drop after fakeout';
+            part.confidence = Math.max(Number(segment.confidence) || 0, followsFakeout.confidence);
+            part.evidence = [...(segment.evidence || []), '假释放之后出现持续的真实低频回归'];
+            part.fakeoutPattern = followsFakeout.pattern;
+          }
+        }
+        result.push(part);
+      }
+    }
+
+    let cursor = 0;
+    for (let i = 0; i < result.length; i++) {
+      result[i].start = cursor;
+      result[i].end = i === result.length - 1 ? duration : clamp(result[i].end, cursor, duration);
+      cursor = result[i].end;
+    }
+    if (result.length) result[result.length - 1].end = duration;
+    return result;
+  }
+
+  window.FakeDrop = { detect, splitSegments };
+})();
