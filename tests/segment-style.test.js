@@ -31,6 +31,10 @@ for (let i = 0; i < 30; i++) {
   });
 }
 
+const kkMajor = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88];
+const kkMinor = [6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17];
+const rotate = (profile, tonic) => Array.from({ length: 12 }, (_, pc) => profile[(pc - tonic + 12) % 12]);
+
 const segments = [
   { type: 'build', label: 'Build-up candidate', start: 0, end: 10, features: {} },
   { type: 'drop', label: 'Drop candidate', start: 10, end: 20, features: {} },
@@ -48,9 +52,7 @@ const analysis = {
   ],
   frames: Array.from({ length: 30 }, (_, i) => ({
     t: i + 0.1,
-    chroma: i < 10
-      ? [0.62, 0.08, 0.07, 0.03, 0.03, 0.025, 0.025, 0.025, 0.025, 0.02, 0.02, 0.02]
-      : [0.02, 0.02, 0.02, 0.02, 0.03, 0.04, 0.05, 0.50, 0.10, 0.08, 0.06, 0.06]
+    chroma: i < 10 ? kkMajor : i < 20 ? rotate(kkMajor, 7) : kkMinor
   }))
 };
 const result = engine.analyze(segments, { bins }, analysis);
@@ -63,6 +65,9 @@ assert.ok(result.segments.every(item => item.features.relativeEnergy >= 0 && ite
 assert.equal(result.segments[0].tonalProfile.available, true, 'Chroma availability should be explicit');
 assert.equal(result.segments[0].tonalProfile.dominantPitchClass, 'C');
 assert.equal(result.segments[1].tonalProfile.dominantPitchClass, 'G');
+assert.equal(result.segments[0].tonalProfile.estimatedKey.label, 'C Major');
+assert.equal(result.segments[1].tonalProfile.estimatedKey.label, 'G Major');
+assert.equal(result.segments[2].tonalProfile.estimatedKey.label, 'C Minor');
 assert.equal(result.diagnostics.genreClassifier, 'not_run');
 assert.ok(result.segments.every(item => item.confidence >= 0 && item.confidence <= 1));
 
