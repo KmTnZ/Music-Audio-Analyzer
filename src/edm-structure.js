@@ -589,7 +589,7 @@
       );
   }
 
-  function analyze(analysis) {
+  function analyze(analysis, fakeDropSettings = {}) {
     const duration = Math.max(0, Number(analysis.duration) || 0);
     const bins = aggregate(analysis.frames || [], duration);
     if (!bins.length) {
@@ -611,7 +611,7 @@
     let fakeDrops = [], fakeDropError = null;
     if (window.FakeDrop) {
       try {
-        fakeDrops = window.FakeDrop.detect(analysis.frames || [], duration, Number(analysis.bpm) || 0) || [];
+        fakeDrops = window.FakeDrop.detect(analysis.frames || [], duration, Number(analysis.bpm) || 0, fakeDropSettings) || [];
       } catch (error) {
         fakeDropError = error && error.message ? error.message : String(error);
       }
@@ -638,6 +638,9 @@
       } catch (error) {
         fakeDropError = fakeDropError || (error && error.message ? error.message : String(error));
       }
+    }
+    if (Number.isFinite(Number(fakeDropSettings.confidenceMin))) {
+      fakeDrops = fakeDrops.filter(event => (Number(event.confidence) || 0) >= Number(fakeDropSettings.confidenceMin));
     }
     let segments = baseSegments;
     if (window.FakeDrop && fakeDrops.length) {
