@@ -20,6 +20,10 @@ jobs:
         run: |
           node --check src/app.js
           node --check src/edm-structure.js
+          node --check src/segment-style.js
           node --check tests/edm-structure.test.js
+          node --check tests/segment-style.test.js
       - name: Run segmentation regression tests
-        run: node tests/edm-structure.test.js
+        run: |
+          node tests/edm-structure.test.js
+          node tests/segment-style.test.js
