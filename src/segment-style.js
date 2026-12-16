@@ -76,7 +76,8 @@
     };
 
     const features = {
-      relativeEnergy: read('energy', segment.features?.relativeEnergy ?? 0),
+      energy: read('energy', segment.features?.relativeEnergy ?? 0),
+      relativeEnergy: 0,
       rms: read('rms'),
       subBass: read('subBass', segment.features?.subBass ?? 0),
       bass: read('bass', segment.features?.bassBand ?? 0),
@@ -100,6 +101,7 @@
     };
 
     const rank = key => percentileRank(features[key], baselines[key] || []);
+    features.relativeEnergy = rank('energy');
     const bassRank = rank('bassRatio');
     const centroidRank = rank('centroid');
     const airRank = rank('airRatio');
@@ -222,7 +224,7 @@
 
     const allBins = Array.isArray(structure?.bins) ? structure.bins : [];
     const baselines = {};
-    const fields = ['bassRatio', 'midRatio', 'airRatio', 'centroid', 'flux', 'flatness', 'rolloff'];
+    const fields = ['energy', 'bassRatio', 'midRatio', 'airRatio', 'centroid', 'flux', 'flatness', 'rolloff'];
     for (const key of fields) baselines[key] = allBins.map(bin => Number(bin[key]) || 0);
 
     const profiles = segments.map((segment, index) =>
