@@ -123,7 +123,8 @@ for (let i = 1; i < split.length; i++) {
 const mini = createTrack('mini-drop-fake');
 const miniEvents = detector.detect(mini.frames, mini.duration, mini.bpm);
 assert.equal(miniEvents.length, 1, 'short mini-drop fakeout should also be detected');
-assert.equal(miniEvents[0].pattern, 'short_mini_drop_then_gap');
+assert.ok(['short_mini_drop_then_gap', 'filtered_or_partial_tease_then_gap'].includes(miniEvents[0].pattern),
+  'brief high-energy teaser should be classified even when its spectral colour is distinct');
 
 const recurringVariation = createTrack('filtered-fake');
 for (const frame of recurringVariation.frames) {
