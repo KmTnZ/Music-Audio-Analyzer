@@ -280,8 +280,14 @@
         const start = unique[i], end = unique[i + 1], mid = (start + end) / 2;
         const tease = fakeouts.find(x => mid >= x.teaseStart && mid < x.collapseTime);
         const gap = fakeouts.find(x => mid >= x.collapseTime && mid < x.realDropStart);
-        const entry = entries.filter(x => x.time >= segment.start - 1e-6 && x.time < segment.end - 1e-6)
-          .sort((a, b) => b.confidence - a.confidence)[0];
+        // Resolve the latest entry that has actually begun at this sub-interval.
+        // Choosing the highest-confidence entry once per base segment can silently
+        // discard later Drops when the macro segmenter returns one long Main interval.
+        const entry = entries.filter(x =>
+          x.time >= segment.start - 1e-6 &&
+          x.time < segment.end - 1e-6 &&
+          x.time <= mid + 1e-6
+        ).sort((a, b) => b.time - a.time)[0];
         const part = { ...segment, start, end };
         if (tease) {
           part.type = 'fake_drop'; part.label = 'Fake Drop / drop-tease candidate';
@@ -295,6 +301,8 @@
           (segment.type === 'build' || segment.type === 'main' || segment.type === 'break')) {
           part.type = 'drop'; part.label = entry.type === 'gradual_drop_entry_candidate' ? 'Drop · gradual low-end entry' : 'Drop · sustained low-end re-entry';
           part.confidence = Math.max(Number(segment.confidence) || 0, entry.confidence);
+          part.dropEntryTime = entry.time;
+          part.dropEntryType = entry.type;
           part.evidence = [...(segment.evidence || []), ...entry.evidence];
         }
         output.push(part);
