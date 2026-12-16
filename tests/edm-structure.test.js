@@ -61,6 +61,18 @@ assert.equal(flatResult.boundaries.length, 0, 'stable audio should not receive a
 
 const edmResult = engine.analyze(edm);
 verifyCoverage(edmResult, edm.duration);
+
+const abruptDropTrack = makeAnalysis(80, t => t < 24
+  ? { rms: 0.12, low: 0.16, mid: 0.28, high: 0.18, sub: 0.015, bass: 0.025, lowMid: 0.12, highMid: 0.12, air: 0.05, centroid: 2400, flux: 0.008, flatness: 0.06, rolloff: 0.20, zcr: 0.02 }
+  : { rms: 0.78, low: 0.86, mid: 0.42, high: 0.30, sub: 0.42, bass: 0.38, lowMid: 0.12, highMid: 0.10, air: 0.04, centroid: 1400, flux: 0.045, flatness: 0.08, rolloff: 0.24, zcr: 0.025 });
+const abruptDropResult = engine.analyze(abruptDropTrack);
+assert.ok(abruptDropResult.dropEvolution.entries.some(x => x.type === 'sustained_drop_entry_candidate'),
+  'the integration should expose a sustained abrupt Drop entry');
+assert.ok(abruptDropResult.boundaries.some(x => x.type === 'sustained_drop_entry'),
+  'abrupt entries must not be mislabeled as gradual boundaries');
+assert.ok(!abruptDropResult.boundaries.some(x => x.type === 'gradual_drop_entry'),
+  'an abrupt sustained entry must not emit a gradual-entry boundary');
+
 assert.ok(edmResult.segments.length >= 4, 'changing EDM arrangement should produce multiple sections');
 assert.ok(edmResult.segments.some(s => s.type === 'drop'), 'bass-led high-energy sections should be identified as Drop candidates');
 assert.ok(edmResult.segments.some(s => s.type === 'break'), 'low-energy sections should be identified as Breakdown candidates');
