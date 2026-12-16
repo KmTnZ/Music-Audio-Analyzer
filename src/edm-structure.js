@@ -578,6 +578,17 @@
     return segments;
   }
 
+  function hasContinuousCoverage(segments, duration) {
+    return Array.isArray(segments) && segments.length > 0 &&
+      Math.abs(segments[0].start) < EPS &&
+      Math.abs(segments[segments.length - 1].end - duration) < EPS &&
+      segments.every((segment, index) =>
+        Number.isFinite(segment.start) && Number.isFinite(segment.end) &&
+        segment.end > segment.start &&
+        (index === 0 || Math.abs(segments[index - 1].end - segment.start) < EPS)
+      );
+  }
+
   function analyze(analysis) {
     const duration = Math.max(0, Number(analysis.duration) || 0);
     const bins = aggregate(analysis.frames || [], duration);
@@ -588,15 +599,33 @@
     const { normalized } = buildFeatureMatrix(bins);
     const candidates = detectBoundaries(bins, normalized, duration, Number(analysis.bpm) || 0, binSeconds);
     const selected = selectGlobalBoundaries(bins, normalized, candidates, binSeconds);
-    const baseSegments = ensureContinuousCoverage(
+    let baseSegments = ensureContinuousCoverage(
       classifyIntervals(bins, selected, duration, Number(analysis.bpm) || 0, binSeconds), duration
     );
-    const fakeDrops = window.FakeDrop
-      ? window.FakeDrop.detect(analysis.frames || [], duration, Number(analysis.bpm) || 0)
-      : [];
-    const segments = window.FakeDrop
-      ? window.FakeDrop.splitSegments(baseSegments, fakeDrops, duration)
-      : baseSegments;
+    if (!baseSegments.length && duration > 0) {
+      baseSegments = [{ start: 0, end: duration, type: 'main', label: 'Main groove fallback', confidence: 0.2, evidence: ['Structure classifier returned no intervals; continuous fallback retained'] }];
+    }
+
+    // Fake Drop is an optional refinement layer. A failure in this detector must
+    // never erase the primary full-track segmentation or prevent the timeline rendering.
+    let fakeDrops = [], fakeDropError = null;
+    if (window.FakeDrop) {
+      try {
+        fakeDrops = window.FakeDrop.detect(analysis.frames || [], duration, Number(analysis.bpm) || 0) || [];
+      } catch (error) {
+        fakeDropError = error && error.message ? error.message : String(error);
+      }
+    }
+    let segments = baseSegments;
+    if (window.FakeDrop && fakeDrops.length) {
+      try {
+        const refined = window.FakeDrop.splitSegments(baseSegments, fakeDrops, duration);
+        if (hasContinuousCoverage(refined, duration)) segments = refined;
+        else fakeDropError = fakeDropError || 'Fake Drop refinement returned a non-contiguous timeline; base segmentation retained';
+      } catch (error) {
+        fakeDropError = error && error.message ? error.message : String(error);
+      }
+    }
     const boundaries = selected.map(b => ({
       time: b.time,
       index: b.index,
@@ -619,9 +648,7 @@
       ...detectMicroEvents(bins, baseSegments),
       ...fakeDrops
     ].sort((a, b) => a.time - b.time);
-    const continuous = segments.length > 0 && Math.abs(segments[0].start) < EPS &&
-      Math.abs(segments[segments.length - 1].end - duration) < EPS &&
-      segments.every((s, i) => s.end > s.start && (i === 0 || Math.abs(segments[i - 1].end - s.start) < EPS));
+    const continuous = hasContinuousCoverage(segments, duration);
 
     return {
       version: 'edm-structure-2.0',
@@ -634,6 +661,7 @@
       diagnostics: {
         continuous,
         fakeDropCount: fakeDrops.length,
+        fakeDropError,
         coverage: Number((segments.reduce((sum, s) => sum + s.end - s.start, 0)).toFixed(4)),
         duration: Number(duration.toFixed(4)),
         candidateBoundaryCount: candidates.length,
