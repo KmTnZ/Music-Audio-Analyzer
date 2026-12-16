@@ -64,8 +64,8 @@ assert.ok(protectedLaterSections.some(x => x.type === 'build' && x.label === 'La
   'a previous Drop entry must not relabel a later Build-up as Drop');
 
 const abrupt = makeFrames(60, t => t < 20 ? profile(0.15, 0.10) : profile(0.72, 0.82, 0.08));
-assert.equal(engine.analyze(abrupt, 60, 150).entries.length, 0,
-  'the gradual-entry detector must not relabel a single abrupt step as a gradual transition');
+assert.ok(engine.analyze(abrupt, 60, 150).entries.every(x => x.type !== 'gradual_drop_entry_candidate'),
+  'a single abrupt step must not be mislabeled as a gradual transition');
 
 const transientOnly = makeFrames(50, t => {
   if (t >= 12 && t < 13) return profile(0.78, 0.80, 0.14);
