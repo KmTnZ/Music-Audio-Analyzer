@@ -52,6 +52,17 @@ assert.ok(refined.some(x => x.type === 'fake_drop'));
 assert.ok(refined.some(x => x.type === 'fakeout_gap'));
 assert.ok(refined.some(x => x.type === 'drop'));
 
+const laterBreak = [
+  { start: 0, end: 40, type: 'main', label: 'Main', confidence: 0.5, evidence: [] },
+  { start: 40, end: 60, type: 'break', label: 'Later breakdown', confidence: 0.6, evidence: [] },
+  { start: 60, end: 80, type: 'build', label: 'Later build', confidence: 0.6, evidence: [] }
+];
+const protectedLaterSections = engine.refineSegments(laterBreak, chainResult, 80);
+assert.ok(protectedLaterSections.some(x => x.type === 'break' && x.label === 'Later breakdown'),
+  'a previous Drop entry must not relabel later breakdown sections as Drop');
+assert.ok(protectedLaterSections.some(x => x.type === 'build' && x.label === 'Later build'),
+  'a previous Drop entry must not relabel a later Build-up as Drop');
+
 const abrupt = makeFrames(60, t => t < 20 ? profile(0.15, 0.10) : profile(0.72, 0.82, 0.08));
 assert.equal(engine.analyze(abrupt, 60, 150).entries.length, 0,
   'the gradual-entry detector must not relabel a single abrupt step as a gradual transition');
