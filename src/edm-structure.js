@@ -108,7 +108,7 @@
       const sustained = (later - before) / energyScale;
       if (rise > 0.2 && sustained > 0.34 && later >= after * 0.92) {
         const time = bins[i].t;
-        if (!candidates.some(c => Math.abs(c.time - time) < 4)) {
+        if (!candidates.some(c => Math.abs(c.time - time) < 12)) {
           candidates.push({ time, score: threshold + rise * 0.25, gridAligned: false, rampStart: true });
         }
       }
