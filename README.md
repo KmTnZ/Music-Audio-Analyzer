@@ -40,3 +40,10 @@ The waveform, energy plot and section timeline share a synchronized vertical pla
 - Classifies intervals as Intro, Build-up, Drop/high-energy, Breakdown, Outro or mixed arrangement candidates. Labels remain hypotheses, not ground truth.
 - Every segment includes supporting evidence, relative acoustic descriptors and a conservative confidence estimate. The optional AI report receives these richer segment annotations.
 - This is a heuristic DSP upgrade, not a pretrained EDM classifier. A future trained model should be evaluated against manually annotated EDM datasets before being described as AI-accurate.
+
+
+## EDM microstructure update (v1.1)
+- Adds a conservative within-Drop switch candidate pass. It looks for sustained high-energy regions whose low/mid/high-band balance and spectral profile change across a local boundary.
+- Detects possible Build-up → Drop transitions when adjacent interval candidates support that interpretation.
+- Displays mid-band energy alongside RMS, low-band and high-band curves, and adds timecoded micro-event candidates to the event list.
+- These cues can suggest a Drop A/B switch, but cannot prove a specific bass patch, sound source or musical phrase. The detector deliberately reports candidates with limited confidence.
