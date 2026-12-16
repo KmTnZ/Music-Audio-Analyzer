@@ -90,9 +90,12 @@
     const fluxFloor = Math.max(1e-5, quantile(fluxValues, 0.65));
     const bassTypical = quantile(bassValues, 0.55);
 
-    const maxTeaseSeconds = bpm > 0 ? clamp((60 / bpm) * 16, 3.0, 7.5) : 6.0;
+    // A fakeout is a local pre-drop gesture, not a second full arrangement section.
+    // Keep both the teaser and the pullback-to-real-drop interval phrase-bounded.
+    const maxTeaseSeconds = bpm > 0 ? clamp((60 / bpm) * 8, 1.5, 4.0) : 3.5;
     const maxTeaseWindows = Math.round(maxTeaseSeconds / step);
-    const realSearchWindows = Math.round(8.0 / step);
+    const maxRealDropDelay = bpm > 0 ? clamp((60 / bpm) * 8, 1.25, 4.0) : 3.5;
+    const realSearchWindows = Math.round(maxRealDropDelay / step);
     const candidates = [];
 
     for (let i = Math.round(5 / step); i < windows.length - Math.round(10 / step); i++) {
@@ -204,6 +207,9 @@
         }
       }
       if (realDropIndex < 0) continue;
+      // Never bridge a long breakdown / separate arrangement passage with a fakeout label.
+      // If the sustained Drop does not return promptly, this candidate is not a Fake Drop.
+      if ((realDropIndex - collapseIndex) * step > maxRealDropDelay + step) continue;
 
       // Move the tease timestamp to the first abrupt change within the detection
       // window. This avoids placing the fake-drop boundary a few frames before its hit.
