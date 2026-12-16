@@ -3,6 +3,8 @@ const $=id=>document.getElementById(id);
 const state={file:null,buffer:null,analysis:null,tracks:[],cancel:false,progress:null,libraryId:null,loadToken:0,fakeDropSettings:null};
 const FAKE_DROP_STORAGE_KEY='music-analyzer.fake-drop-settings.v2';
 const DEVELOPER_MODE_KEY='music-analyzer.developer-mode.v1';
+const EXPERIMENTAL_FAKE_DROP_KEY='music-analyzer.experimental-fake-drop.v1';
+const FAKE_DROP_TUNING_VISIBLE_KEY='music-analyzer.fake-drop-tuning-visible.v1';
 const DEFAULT_FAKE_DROP_SETTINGS={confidenceMin:0.57,attackRmsMin:1.28,attackFluxMin:1.45,collapseRmsMax:0.76,collapseLowMax:0.60,colourShiftMin:0.16,teaseMaxSeconds:4,dedupeDistance:4,buildWeight:0.10,attackWeight:0.16,collapseWeight:0.18,recoveryWeight:0.18,partialWeight:0.10};
 const FAKE_DROP_CONTROLS=[
  ['confidenceMin','最低置信阈值',0.35,0.86,0.01,'越高越保守，减少误报'],
@@ -293,8 +295,13 @@ $('closeSettingsBtn').addEventListener('click',()=>settingsDialog.classList.remo
 settingsDialog.addEventListener('click',event=>{if(event.target===settingsDialog)settingsDialog.classList.remove('is-open')});
 document.addEventListener('keydown',event=>{if(event.key==='Escape'&&settingsDialog.classList.contains('is-open'))settingsDialog.classList.remove('is-open')});
 const developerToggle=$('developerModeToggle'),developerDetails=$('fakeDropDevDetails');
-try{developerToggle.checked=localStorage.getItem(DEVELOPER_MODE_KEY)==='true'}catch(_){}
-developerDetails.hidden=!developerToggle.checked;
-developerToggle.addEventListener('change',()=>{developerDetails.hidden=!developerToggle.checked;try{localStorage.setItem(DEVELOPER_MODE_KEY,String(developerToggle.checked))}catch(_){}if(!developerToggle.checked)developerDetails.open=false});
+const experimentalToggle=$('experimentalFakeDropToggle'),tuningOption=$('fakeDropTuningOption');
+const tuningToggle=$('fakeDropTuningToggle'),tuningDetails=$('fakeDropTuningDetails');
+try{developerToggle.checked=localStorage.getItem(DEVELOPER_MODE_KEY)==='true';experimentalToggle.checked=localStorage.getItem(EXPERIMENTAL_FAKE_DROP_KEY)==='true';tuningToggle.checked=localStorage.getItem(FAKE_DROP_TUNING_VISIBLE_KEY)==='true'}catch(_){}
+function syncDeveloperControls(){developerDetails.hidden=!developerToggle.checked;tuningOption.hidden=!developerToggle.checked||!experimentalToggle.checked;tuningDetails.hidden=!developerToggle.checked||!experimentalToggle.checked||!tuningToggle.checked;if(tuningDetails.hidden)tuningDetails.open=false}
+syncDeveloperControls();
+developerToggle.addEventListener('change',()=>{try{localStorage.setItem(DEVELOPER_MODE_KEY,String(developerToggle.checked))}catch(_){}syncDeveloperControls()});
+experimentalToggle.addEventListener('change',()=>{try{localStorage.setItem(EXPERIMENTAL_FAKE_DROP_KEY,String(experimentalToggle.checked))}catch(_){}syncDeveloperControls();if(state.analysis?.frames?.length){const edm=window.EDMStructure.analyze(state.analysis,state.fakeDropSettings);state.analysis.structure=edm;state.analysis.segments=edm.segments||state.analysis.segments;if(window.SegmentStyle)state.analysis.segmentStyles=window.SegmentStyle.analyze(state.analysis.segments,edm,state.analysis);renderResults(state.analysis)}});
+tuningToggle.addEventListener('change',()=>{try{localStorage.setItem(FAKE_DROP_TUNING_VISIBLE_KEY,String(tuningToggle.checked))}catch(_){}syncDeveloperControls()});
 refreshLibrary();
 })();
