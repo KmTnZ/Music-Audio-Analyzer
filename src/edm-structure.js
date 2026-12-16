@@ -96,6 +96,24 @@
         if (Math.abs(nearest - c.time) < 0.18) c.gridAligned = true;
       }
     }
+    // Detect the beginning of a sustained energy ramp separately from its peak.
+    const energyValues = bins.map(b => b.rms);
+    const energyScale = Math.max(1e-7, std(energyValues));
+    const rampWindow = 5;
+    for (let i = rampWindow; i < bins.length - rampWindow * 2; i++) {
+      const before = mean(energyValues.slice(i - rampWindow, i));
+      const after = mean(energyValues.slice(i, i + rampWindow));
+      const later = mean(energyValues.slice(i + rampWindow, i + rampWindow * 2));
+      const rise = (after - before) / energyScale;
+      const sustained = (later - before) / energyScale;
+      if (rise > 0.2 && sustained > 0.34 && later >= after * 0.92) {
+        const time = bins[i].t;
+        if (!candidates.some(c => Math.abs(c.time - time) < 4)) {
+          candidates.push({ time, score: threshold + rise * 0.25, gridAligned: false, rampStart: true });
+        }
+      }
+    }
+    candidates.sort((a, b) => a.time - b.time);
     if (candidates.length < 2 && bpm > 0) {
       const phraseSeconds = (60 / bpm) * 32; // provisional 8-bar phrase grid; not a detected downbeat
       for (let t = phraseSeconds; t < duration - 3; t += phraseSeconds) {
