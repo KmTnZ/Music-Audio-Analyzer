@@ -33,7 +33,8 @@ const phases = [
 const edm = makeAnalysis(240, t => {
   const index = t < 27 ? 0 : t < 65 ? 1 : t < 105 ? 2 : t < 145 ? 3 : t < 185 ? 4 : 5;
   const feature = { ...phases[index] };
-  if (index === 1 || index === 4) feature.rms += ((t % 38) / 38) * 0.16;
+  if (index === 1) feature.rms += ((t - 27) / 38) * 0.55;
+  if (index === 4) feature.rms += ((t - 145) / 40) * 0.55;
   return feature;
 });
 
@@ -62,6 +63,8 @@ verifyCoverage(edmResult, edm.duration);
 assert.ok(edmResult.segments.length >= 4, 'changing EDM arrangement should produce multiple sections');
 assert.ok(edmResult.segments.some(s => s.type === 'drop'), 'bass-led high-energy sections should be identified as Drop candidates');
 assert.ok(edmResult.segments.some(s => s.type === 'break'), 'low-energy sections should be identified as Breakdown candidates');
+assert.ok(edmResult.segments.filter(s => s.type === 'build').length >= 2, 'sustained ramps should be identified as Build-up candidates');
+assert.ok(edmResult.segments.filter(s => s.type === 'drop').length >= 2, 'repeated bass-led peaks should remain separate Drop candidates');
 
 const legacy = makeAnalysis(90, t => ({
   rms: t < 30 ? 0.15 : t < 60 ? 0.75 : 0.2,
