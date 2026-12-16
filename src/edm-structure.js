@@ -678,7 +678,7 @@
     const continuous = hasContinuousCoverage(segments, duration);
 
     return {
-      version: 'edm-structure-2.0',
+      version: 'edm-structure-2.1',
       method: 'multi-scale Foote-style novelty + robust feature normalization + penalized global change-point DP',
       segments,
       boundaries,
