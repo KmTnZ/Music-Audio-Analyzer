@@ -250,6 +250,33 @@
         });
       }
     }
+
+    for (let i = 1; i < segments.length; i++) {
+      const prev = segments[i - 1], next = segments[i];
+      if (prev.type === 'drop' && next.type === 'drop') {
+        const before = bins.filter(b => b.t >= prev.end - 4 && b.t < prev.end);
+        const after = bins.filter(b => b.t >= next.start && b.t < next.start + 4);
+        if (before.length >= 2 && after.length >= 2) {
+          let score = 0, bandShift = 0;
+          for (const key of featureKeys) {
+            const delta = Math.abs(mean(after.map(b => b[key])) - mean(before.map(b => b[key]))) /
+              Math.max(1e-5, std(bins.map(b => b[key])));
+            score += delta;
+            if (['low', 'mid', 'high'].includes(key)) bandShift += delta;
+          }
+          score /= featureKeys.length;
+          if (bandShift > 0.85 && score > 0.65) {
+            events.push({
+              time: next.start, type: 'drop_switch_candidate',
+              label: 'Drop A/B 音色切换候选',
+              confidence: clamp(0.38 + score * 0.1, 0.38, 0.68),
+              evidence: ['切换前后均属于高能量段', '频带能量分布发生明显变化'],
+              features: { novelty: Number(score.toFixed(3)), bandShift: Number(bandShift.toFixed(3)) }
+            });
+          }
+        }
+      }
+    }
     for (let i = 1; i < segments.length; i++) {
       const prev = segments[i - 1], next = segments[i];
       if (next.type === 'drop' && prev.type === 'build') {
