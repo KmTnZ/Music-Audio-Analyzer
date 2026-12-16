@@ -13,24 +13,6 @@
   const ratio = (a, b) => a / Math.max(1e-5, b);
   const round = (value, digits = 3) => Number((Number.isFinite(value) ? value : 0).toFixed(digits));
 
-  const DEFAULT_SETTINGS = Object.freeze({
-    confidenceMin: 0.57, attackRmsMin: 1.28, attackFluxMin: 1.45,
-    collapseRmsMax: 0.76, collapseLowMax: 0.60, colourShiftMin: 0.16,
-    teaseMaxSeconds: 4.0, dedupeDistance: 4.0,
-    buildWeight: 0.10, attackWeight: 0.16, collapseWeight: 0.18,
-    recoveryWeight: 0.18, partialWeight: 0.10
-  });
-  function normalizeSettings(input = {}) {
-    const ranges = { confidenceMin:[0.35,0.86], attackRmsMin:[1.05,1.8], attackFluxMin:[1.05,2.8], collapseRmsMax:[0.45,0.95], collapseLowMax:[0.3,0.9], colourShiftMin:[0.05,0.4], teaseMaxSeconds:[1.5,6], dedupeDistance:[1,8], buildWeight:[0,0.3], attackWeight:[0,0.3], collapseWeight:[0,0.3], recoveryWeight:[0,0.3], partialWeight:[0,0.3] };
-    const result = {};
-    for (const [key, fallback] of Object.entries(DEFAULT_SETTINGS)) {
-      const value = Number(input[key]);
-      const [min, max] = ranges[key];
-      result[key] = Number.isFinite(value) ? clamp(value, min, max) : fallback;
-    }
-    return result;
-  }
-
   // Fine windows preserve the sub-phrase events that 0.8–1.6 s structure bins can blur.
   function makeWindows(frames, duration, step = 0.25) {
     const count = Math.max(1, Math.ceil(duration / step));
@@ -219,8 +201,7 @@
     };
   }
 
-  function detect(frames, duration, bpm = 0, rawSettings = {}) {
-    const settings = normalizeSettings(rawSettings);
+  function detect(frames, duration, bpm = 0) {
     if (!Array.isArray(frames) || frames.length < 40 || !(duration > 8)) return [];
     const step = 0.25;
     const windows = makeWindows(frames, duration, step);
@@ -237,7 +218,7 @@
 
     // A fakeout is a local pre-drop gesture, not a second full arrangement section.
     // Keep both the teaser and the pullback-to-real-drop interval phrase-bounded.
-    const maxTeaseSeconds = Math.min(settings.teaseMaxSeconds, bpm > 0 ? clamp((60 / bpm) * 8, 1.5, settings.teaseMaxSeconds) : 3.5);
+    const maxTeaseSeconds = bpm > 0 ? clamp((60 / bpm) * 8, 1.5, 4.0) : 3.5;
     const maxTeaseWindows = Math.round(maxTeaseSeconds / step);
     const maxRealDropDelay = bpm > 0 ? clamp((60 / bpm) * 10, 1.5, 4.5) : 4.0;
     const realSearchWindows = Math.round(maxRealDropDelay / step);
@@ -262,7 +243,7 @@
       const impulseHigh = ratio(immediateAttack.highAbs, immediatePre.highAbs);
       const impulseMid = ratio(immediateAttack.midAbs, immediatePre.midAbs);
       const impulseFlux = ratio(immediateAttack.flux, immediatePre.flux);
-      const sharpImpulse = impulseRms >= settings.attackRmsMin * 0.95 || impulseFlux >= settings.attackFluxMin * 1.65 ||
+      const sharpImpulse = impulseRms >= 1.22 || impulseFlux >= 2.40 ||
         (impulseHigh >= 1.30 && impulseMid >= 1.30);
       if (!sharpImpulse) continue;
 
@@ -273,9 +254,9 @@
       const attackMid = ratio(teaseAttack.midAbs, pre.midAbs);
       const attackFlux = ratio(teaseAttack.flux, pre.flux);
       const attackCues = [
-        attackRms >= settings.attackRmsMin,
+        attackRms >= 1.28,
         attackHigh >= 1.25 || attackMid >= 1.30,
-        attackFlux >= settings.attackFluxMin
+        attackFlux >= 1.45
       ].filter(Boolean).length;
       if (attackCues < 2) continue;
 
@@ -304,11 +285,11 @@
       const lowRetreat = ratio(gap.lowAbs, tease.lowAbs);
       const fluxRetreat = ratio(gap.flux, tease.flux);
       const collapseCues = [
-        rmsRetreat <= settings.collapseRmsMax,
-        lowRetreat <= settings.collapseLowMax,
+        rmsRetreat <= 0.76,
+        lowRetreat <= 0.60,
         fluxRetreat <= 0.68
       ].filter(Boolean).length;
-      const strongCollapse = rmsRetreat <= Math.min(0.95, settings.collapseRmsMax + 0.08) && lowRetreat <= Math.min(0.9, settings.collapseLowMax + 0.12);
+      const strongCollapse = rmsRetreat <= 0.84 && lowRetreat <= 0.72;
       if (collapseCues < 2 && !strongCollapse) continue;
 
       // A second, sustained low-end re-entry is required. This is the key safeguard
@@ -400,8 +381,8 @@
       // The following Drop-front contrast is the primary cue. A contrast between
       // the pre-drop tail and the Drop front strengthens localization, but is not
       // mandatory because some tracks transition gradually.
-      const colourShift = colourDistance >= settings.colourShiftMin ||
-        (colourDistance >= settings.colourShiftMin * 0.81 && frontVsTailDistance >= settings.colourShiftMin + 0.02);
+      const colourShift = colourDistance >= 0.16 ||
+        (colourDistance >= 0.13 && frontVsTailDistance >= 0.18);
       const shortTruncatedHit = refinedTeaseDuration <= 1.75 &&
         collapseCues >= 2 && comparisonDrop.bassShare >= tease.bassShare * 0.96;
 
@@ -428,14 +409,12 @@
       const partialScore = teaseIsPartial ? 1 : (colourShift ? 0.82 : 0.55);
       const motifScore = uniqueFirstVariation ? 0.035 : 0;
       const variationPenalty = recurrence.recurs ? 0.035 : 0;
-      const weightTotal = Math.max(0.01, settings.buildWeight + settings.attackWeight + settings.collapseWeight + settings.recoveryWeight + settings.partialWeight);
       const confidence = clamp(
-        0.38 + (settings.buildWeight * buildScore + settings.attackWeight * attackScore +
-        settings.collapseWeight * collapseScore + settings.recoveryWeight * recoveryScore +
-        settings.partialWeight * partialScore) / weightTotal * 0.48 + motifScore - variationPenalty,
+        0.38 + 0.10 * buildScore + 0.16 * attackScore +
+        0.18 * collapseScore + 0.18 * recoveryScore + 0.10 * partialScore + motifScore - variationPenalty,
         0.35, 0.86
       );
-      if (confidence < settings.confidenceMin) continue;
+      if (confidence < 0.57) continue;
 
       const teaseStart = windows[refinedTeaseIndex].t;
       const collapseTime = windows[collapseIndex].t;
@@ -506,7 +485,7 @@
     const chosen = [];
     for (const candidate of candidates) {
       if (chosen.every(existing =>
-        Math.abs(existing.teaseStart - candidate.teaseStart) >= settings.dedupeDistance &&
+        Math.abs(existing.teaseStart - candidate.teaseStart) >= 4.0 &&
         candidate.teaseStart >= existing.realDropStart - 1.0
       )) chosen.push(candidate);
     }
@@ -535,25 +514,21 @@
         const start = uniqueCuts[i], end = uniqueCuts[i + 1];
         if (end - start <= 1e-5) continue;
         const middle = (start + end) / 2;
-        // Resolve a teaser before considering any overlapping pullback interval.
-        // Several fakeouts may converge on one real Drop, so an earlier event's
-        // long lead-in must not hide a later teaser.
-        const teaser = events.find(event => middle >= event.teaseStart && middle < event.collapseTime);
-        const pullback = events.find(event => middle >= event.collapseTime && middle < event.realDropStart);
+        const fakeout = events.find(event => middle >= event.teaseStart && middle < event.realDropStart);
         let part = { ...segment, start, end };
 
-        if (teaser) {
+        if (fakeout && middle < fakeout.collapseTime) {
           part.type = 'fake_drop';
           part.label = 'Fake Drop / drop-tease candidate';
-          part.confidence = teaser.confidence;
+          part.confidence = fakeout.confidence;
           part.evidence = [...(segment.evidence || []), '短暂的 Drop-like 假释放，随后发生明显撤回'];
-          part.fakeoutPattern = teaser.pattern;
-        } else if (pullback) {
+          part.fakeoutPattern = fakeout.pattern;
+        } else if (fakeout) {
           part.type = 'fakeout_gap';
           part.label = 'Fakeout gap / pre-drop break';
-          part.confidence = pullback.confidence;
+          part.confidence = fakeout.confidence;
           part.evidence = [...(segment.evidence || []), '假释放后的低频撤回 / 二次蓄力区'];
-          part.fakeoutPattern = pullback.pattern;
+          part.fakeoutPattern = fakeout.pattern;
         } else {
           const followsFakeout = events.find(event => Math.abs(start - event.realDropStart) < 1e-5);
           if (followsFakeout) {
@@ -578,5 +553,5 @@
     return result;
   }
 
-  window.FakeDrop = { detect, splitSegments, DEFAULT_SETTINGS, normalizeSettings };
+  window.FakeDrop = { detect, splitSegments };
 })();
