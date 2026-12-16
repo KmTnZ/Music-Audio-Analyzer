@@ -19,6 +19,7 @@ jobs:
       - name: Check JavaScript syntax
         run: |
           node --check src/app.js
+          node --check src/audio-library.js
           node --check src/fake-drop.js
           node --check src/edm-structure.js
           node --check src/segment-style.js
