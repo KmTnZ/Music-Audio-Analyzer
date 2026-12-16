@@ -217,14 +217,15 @@
           ratio(attackFlux, beforeFlux) >= 1.28].filter(Boolean).length;
         if (cues < 2 || attackRms < quantile(bins.map(x => x.rms), 0.42)) continue;
 
-        let collapse = -1, best = Infinity;
+        let collapse = -1;
         const maxCollapse = Math.min(entryIndex - 2, i + Math.round(4.5 / step));
         for (let j = i + attackN; j <= maxCollapse; j++) {
           const gapRms = windowMean(bins, j, j + collapseN, 'rms');
           const gapLow = windowMean(bins, j, j + collapseN, 'low');
-          const retreat = (gapRms / Math.max(1e-5, attackRms)) * 0.55 +
-            (gapLow / Math.max(1e-5, attackLow)) * 0.45;
-          if (retreat < best) { best = retreat; collapse = j; }
+          if (ratio(gapRms, attackRms) <= 0.82 && ratio(gapLow, attackLow) <= 0.78) {
+            collapse = j;
+            break;
+          }
         }
         if (collapse < 0) continue;
         const gapRms = windowMean(bins, collapse, collapse + collapseN, 'rms');
@@ -234,6 +235,7 @@
         if (collapseCues < 2) continue;
         const distance = entry.time - bins[collapse].t;
         if (distance < 0.5 || distance > maxLead) continue;
+        if (entries.some(other => other.time > bins[collapse].t && other.time < entry.time)) continue;
         const confidence = clamp(0.42 + 0.08 * cues + 0.08 * collapseCues +
           Math.min(0.12, (1 - rmsRetreat) * 0.18 + (1 - lowRetreat) * 0.18), 0.42, 0.78);
         candidates.push({
@@ -249,7 +251,11 @@
       }
       candidates.sort((a, b) => b.confidence - a.confidence);
       const chosen = [];
-      for (const c of candidates) if (chosen.every(x => Math.abs(x.teaseStart - c.teaseStart) >= 2.5)) chosen.push(c);
+      for (const c of candidates) {
+        const overlapsExistingGesture = chosen.some(x =>
+          !(c.teaseStart >= x.teaseEnd + 0.5 || x.teaseStart >= c.teaseEnd + 0.5));
+        if (!overlapsExistingGesture) chosen.push(c);
+      }
       results.push(...chosen);
     }
     results.sort((a, b) => a.teaseStart - b.teaseStart);
