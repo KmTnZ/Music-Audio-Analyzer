@@ -34,7 +34,7 @@ A high-energy interval is not automatically a Drop. Drop candidates require a co
 ## Mature algorithm references
 
 - [librosa recurrence matrix](https://librosa.org/doc/latest/generated/librosa.segment.recurrence_matrix.html) — self-similarity / recurrence representations for music structure.
-- [librosa recurrence-based novelty](https://librosa.org/doc/latest/generated/librosa.segment.recurrence_to_lag.html) and [Foote novelty implementation](https://librosa.org/doc/latest/_modules/librosa/segment.html) — novelty from local structure in a self-similarity representation.
+- [librosa Foote recurrence novelty](https://librosa.org/doc/latest/api/generated/librosa.segment.recurrence_novelty.html) and [checkerboard novelty kernel](https://librosa.org/doc/latest/api/generated/librosa.filters.checkerboard_kernel.html) — novelty from local structure in a self-similarity representation.
 - [MSAF: Music Structure Analysis Framework](https://github.com/urinieto/msaf) — established framework for music structure segmentation, algorithms, features and evaluation.
 - [Essentia.js](https://github.com/MTG/essentia.js) — WebAssembly-based audio analysis for browser environments; a potential optional advanced backend.
 - [MERT (ICLR 2024)](https://openreview.net/forum?id=w3YZC8rQd1) — self-supervised music understanding model; a possible future embedding/classification backend, not currently bundled or run by this static app.
