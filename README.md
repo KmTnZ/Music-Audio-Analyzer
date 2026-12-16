@@ -72,6 +72,24 @@ Research and community references informing this pass:
 
 The current engine uses interpretable browser-side signal processing and does **not** download or execute MERT / Essentia pretrained weights. This avoids a hidden remote dependency and keeps the basic analyzer free and local-first. A future learned-model path should be optional, size-conscious and evaluated against manually annotated EDM tracks before claiming better accuracy.
 
+## Gradual Drop and multi-stage Fakeout analysis
+
+The Drop pipeline now has a dedicated trajectory pass in `src/drop-evolution.js`, separate from the macro-level self-similarity segmenter and the original short-hit Fake Drop detector.
+
+- **Gradual entry:** 0.5-second analysis windows track RMS, Sub/Bass energy, bass share and spectral activity. A candidate needs a multi-window upward trajectory plus sustained low-end/energy after the ramp; one loud transient is not enough.
+- **Multi-stage Fakeout:** short release gestures are evaluated independently from the later true Drop. Multiple teaser → pullback events can point to the same eventual Drop, with a wider phrase-aware search horizon.
+- **Timeline integration:** candidate events split the existing full-track intervals without intentionally creating gaps or overlaps. Later Breakdown and Build-up intervals are protected from being relabelled merely because an earlier Drop was found.
+- **Evidence transparency:** scores are heuristic evidence strength, not calibrated probabilities. The app still requires listening and manually annotated tracks to establish real-world precision and recall.
+
+This separation follows an important distinction in EDM analysis: a Drop is often the transition where the bassline / bass drum is reintroduced, while the following Core is the sustained main-groove section. The 2025 *An outline of the narrative grammar of electronic dance music* also distinguishes Intro/Breakdown, Buildup, Core, Outro/Cut and the pre-drop break. The detector therefore treats the build, pre-drop interruption, Drop entry and sustained post-entry section as related but non-identical evidence.
+
+Research references:
+- [Yadati et al., “Detecting Drops in Electronic Dance Music” (ISMIR 2014)](https://archives.ismir.net/ismir2014/2014_ISMIR_Proceedings.pdf) — content-based EDM Drop detection and manually annotated drop points; the reported best average F1 was 0.71 at a 15-second tolerance window, illustrating the ambiguity and timing difficulty of the task.
+- [Grosz et al., “An outline of the narrative grammar of electronic dance music” (2025)](https://doi.org/10.1177/10298649251321709) — EDM macro-structure, Core, pre-drop break and the Drop as a transition.
+- [Foote novelty segmentation / FMP tutorial](https://www.audiolabs-erlangen.de/resources/MIR/FMP/C4/C4S4_NoveltySegmentation.html) — self-similarity and checkerboard novelty for structural boundaries.
+- [MSAF framework](https://github.com/urinieto/msaf) — separation of boundary detection, structural grouping, feature extraction and evaluation.
+- [All-In-One (Kim & Nam, 2023)](https://arxiv.org/abs/2307.16425) — joint beat/downbeat and functional structure modelling with long- and short-range attention; useful future model reference, but not bundled into this browser-only build.
+
 ## Per-segment style profiling
 
 Each structurally segmented interval now receives its own acoustic style profile. The browser-side profile compares each segment against the current track rather than applying absolute loudness thresholds alone. It summarizes:
@@ -107,10 +125,12 @@ Run the deterministic synthetic regression tests with Node.js:
 node --check src/app.js
 node --check src/audio-library.js
 node --check src/fake-drop.js
+node --check src/drop-evolution.js
 node --check src/edm-structure.js
 node tests/edm-structure.test.js
 node tests/segment-style.test.js
 node tests/fake-drop.test.js
+node tests/drop-evolution.test.js
 ```
 
 The tests cover exact timeline continuity, stable-track false-boundary resistance, broad high-/low-energy structure, filtered and mini-drop fakeouts, independent spectral-texture contrast, a recurring teaser-like variation that must not veto the primary colour path, and the negative case of a normal pre-drop break without a preceding fake landing. Synthetic tests validate engineering invariants; they do not replace listening tests or evaluation on a manually annotated real-world EDM dataset.
