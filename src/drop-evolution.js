@@ -293,7 +293,7 @@
           part.evidence = [...(segment.evidence || []), '假释放后的低频撤回区'];
         } else if (entry && entry.confidence >= 0.58 && mid >= entry.time &&
           (segment.type === 'build' || segment.type === 'main' || segment.type === 'break')) {
-          part.type = 'drop'; part.label = 'Drop · gradual low-end entry';
+          part.type = 'drop'; part.label = entry.type === 'gradual_drop_entry_candidate' ? 'Drop · gradual low-end entry' : 'Drop · sustained low-end re-entry';
           part.confidence = Math.max(Number(segment.confidence) || 0, entry.confidence);
           part.evidence = [...(segment.evidence || []), ...entry.evidence];
         }
