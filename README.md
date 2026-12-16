@@ -32,3 +32,11 @@ The included workflow publishes the static site automatically when changes are p
 
 ## Playback visualization
 The waveform, energy plot and section timeline share a synchronized vertical playhead. Clicking a chart seeks the audio to that time.
+
+
+## EDM-focused structure engine (v1.0)
+- Added a dedicated multi-feature structure pass over local frame features: RMS energy, low/mid/high band balance, spectral centroid and positive spectral flux.
+- Detects candidate arrangement boundaries using multi-feature novelty and robust median/MAD thresholds, with beat-grid proximity used only as weak supporting evidence.
+- Classifies intervals as Intro, Build-up, Drop/high-energy, Breakdown, Outro or mixed arrangement candidates. Labels remain hypotheses, not ground truth.
+- Every segment includes supporting evidence, relative acoustic descriptors and a conservative confidence estimate. The optional AI report receives these richer segment annotations.
+- This is a heuristic DSP upgrade, not a pretrained EDM classifier. A future trained model should be evaluated against manually annotated EDM datasets before being described as AI-accurate.
