@@ -80,3 +80,17 @@ console.log(JSON.stringify({
   fakeoutSequence: chainResult.fakeouts.map(x => ({ tease: x.teaseStart, collapse: x.collapseTime, trueDrop: x.realDropStart })),
   refinedSegmentTypes: [...new Set(refined.map(x => x.type))]
 }, null, 2));
+
+const abruptChain = makeFrames(80, t => {
+  if (t >= 10 && t < 12) return profile(0.76, 0.78, 0.12);
+  if (t >= 12 && t < 15) return profile(0.11, 0.07, 0.01);
+  if (t >= 17 && t < 19) return profile(0.70, 0.72, 0.11);
+  if (t >= 19 && t < 22) return profile(0.10, 0.06, 0.01);
+  if (t >= 24 && t < 56) return profile(0.78, 0.82, 0.06);
+  return profile(0.16, 0.12, 0.02);
+});
+const abruptResult = engine.analyze(abruptChain, 80, 150);
+assert.equal(abruptResult.entries.length, 1, 'one sustained abrupt Drop should create one entry');
+assert.equal(abruptResult.entries[0].type, 'sustained_drop_entry_candidate');
+assert.equal(abruptResult.fakeouts.length, 2, 'multiple fakeouts should link to the same abrupt Drop');
+assert.ok(Math.abs(abruptResult.entries[0].time - 24) < 1.5);
