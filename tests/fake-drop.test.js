@@ -4,9 +4,13 @@ const assert = require('node:assert/strict');
 
 global.window = {};
 require('../src/fake-drop.js');
+require('../src/fake-drop-experimental.js');
 require('../src/edm-structure.js');
+global.localStorage = { getItem(key) { return key === 'music-analyzer.experimental-fake-drop.v1' ? 'true' : null; } };
 
-const detector = global.window.FakeDrop;
+const baselineDetector = global.window.FakeDrop;
+const detector = global.window.FakeDropExperimental;
+assert.equal(typeof baselineDetector?.detect, 'function', 'the stable baseline detector should remain available');
 const structure = global.window.EDMStructure;
 assert.equal(typeof detector?.detect, 'function');
 assert.equal(typeof structure?.analyze, 'function');
