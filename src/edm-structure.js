@@ -96,10 +96,19 @@
         if (Math.abs(nearest - c.time) < 0.18) c.gridAligned = true;
       }
     }
+    if (candidates.length < 2 && bpm > 0) {
+      const phraseSeconds = (60 / bpm) * 32; // provisional 8-bar phrase grid; not a detected downbeat
+      for (let t = phraseSeconds; t < duration - 3; t += phraseSeconds) {
+        if (!candidates.some(c => Math.abs(c.time - t) < 3)) {
+          candidates.push({ time: t, score: threshold, gridAligned: true, gridFallback: true });
+        }
+      }
+    }
     return candidates.map(c => ({
       time: c.time,
-      strength: clamp((c.score - threshold) / Math.max(0.1, threshold), 0, 1),
-      gridAligned: !!c.gridAligned
+      strength: c.gridFallback ? 0.08 : clamp((c.score - threshold) / Math.max(0.1, threshold), 0, 1),
+      gridAligned: !!c.gridAligned,
+      gridFallback: !!c.gridFallback
     }));
   }
 
@@ -141,11 +150,11 @@
         label = 'Intro candidate'; type = 'intro'; evidence.push('opening position', 'moderate/low energy'); confidence = 0.55;
       } else if (ending && energy <= q75) {
         label = 'Outro candidate'; type = 'outro'; evidence.push('ending position', 'energy release'); confidence = 0.52;
-      } else if (energy <= q20 + energySpread * 0.12) {
+      } else if (energySpread > Math.max(1e-6, q50 * 0.08) && energy <= q20 + energySpread * 0.12) {
         label = 'Breakdown candidate'; type = 'break'; evidence.push('low relative energy'); confidence = 0.57;
       } else if (trend > 0.42 && flux > quantile(bins.map(b => b.flux), 0.45)) {
         label = 'Build-up candidate'; type = 'build'; evidence.push('rising energy', 'increased spectral activity'); confidence = 0.55;
-      } else if (energy >= q75 && (low >= mean(bins.map(b => b.low)) || mid >= mean(bins.map(b => b.mid)))) {
+      } else if (energySpread > Math.max(1e-6, q50 * 0.08) && energy >= q75 && (low >= mean(bins.map(b => b.low)) || mid >= mean(bins.map(b => b.mid)))) {
         label = 'Drop / high-energy section candidate'; type = 'drop';
         evidence.push('high relative energy', low >= mean(bins.map(b => b.low)) ? 'strong low-band activity' : 'strong mid-band activity');
         confidence = 0.58;
