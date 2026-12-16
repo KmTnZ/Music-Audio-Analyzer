@@ -115,9 +115,9 @@
       const attackMid = ratio(teaseAttack.midAbs, pre.midAbs);
       const attackFlux = ratio(teaseAttack.flux, pre.flux);
       const attackCues = [
-        attackRms >= 1.12,
-        attackHigh >= 1.18 || attackMid >= 1.20,
-        attackFlux >= 1.38
+        attackRms >= 1.28,
+        attackHigh >= 1.25 || attackMid >= 1.30,
+        attackFlux >= 1.45
       ].filter(Boolean).length;
       if (attackCues < 2) continue;
 
