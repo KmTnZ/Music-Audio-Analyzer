@@ -2,7 +2,7 @@
 const TFJS_URL='https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@3.11.0/dist/tf.min.js';
 const WASM_URL='https://cdn.jsdelivr.net/npm/essentia.js@0.1.3/dist/essentia-wasm.umd.js';
 const ESSENTIA_MODEL_URL='https://cdn.jsdelivr.net/npm/essentia.js@0.1.3/dist/essentia.js-model.umd.js';
-const MODEL_URL='https://cdn.jsdelivr.net/gh/MTG/essentia.js@master/examples/demos/discogs-autotagging/views/src/audio/model-tfjs/model.json';
+const MODEL_URL='https://cdn.jsdelivr.net/gh/MTG/essentia.js@819c00e8f034dc709e3d330ed8ac9ed37dfdb767/examples/demos/discogs-autotagging/views/src/audio/model-tfjs/model.json';
 let model=null,extractor=null,loading=null,cancelled=false;
 async function loadRuntime(){
  if(self.tf&&self.EssentiaModel&&self.Module&&self.SegmentGenreLabels)return;
