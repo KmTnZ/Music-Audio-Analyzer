@@ -1,6 +1,7 @@
 (()=>{'use strict';
 const KEY='music-analyzer.locale.v1';
 const pairs=[
+['全曲主节奏兜底','Main groove fallback'],
 ['主节奏段候选','Main groove candidate'],
 ['Intro → Build-up 转场候选','Intro → Build-up transition candidate'],
 ['Intro 候选','Intro candidate'],
@@ -12,7 +13,7 @@ const pairs=[
 ['能量释放 / 转场候选','Energy release / transition candidate'],
 ['High Energy 候选','High Energy candidate'],
 ['Build-up → Drop 转场候选','Build-up → Drop transition candidate'],
-['Drop 内部频谱 / 音色切换候选','Drop 内部频谱 / 音色切换候选'],
+['Drop 内部频谱 / 音色切换候选','Drop internal spectral / timbral switch candidate'],
 ['Drop A / B 对比切换候选','Drop A / B contrast switch candidate'],
 ['全曲兜底 · 结构不可用','Full-track fallback · structure unavailable'],
 ['全曲兜底 · 无可用分段边界','Full-track fallback · no section boundaries'],
