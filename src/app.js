@@ -194,42 +194,6 @@ function pushStructureStreamLog(message,kind='change'){
   row.append(marker,text);host.appendChild(row);
  });
 }
-function renderStructurePreview(frames,processed,total,duration,bpm){
- if(!window.EDMStructure||!frames.length)return;
- const preview={duration,frames,bpm:Number(bpm)||0};
- let result;
- try{result=window.EDMStructure.analyze(preview,state.fakeDropSettings)}catch(error){
-  $('structureStreamState').textContent='本轮预览失败';
-  pushStructureStreamLog('本轮结构推断失败：'+error.message,'withdrawn');return;
- }
- if(!Array.isArray(result.segments)||!result.segments.length)return;
- const stream=state.structureStream,change=compareStructureSnapshots(stream.lastSegments,result.segments);
- stream.updates++;
- const totalChanges=change.added.length+change.adjusted.length+change.withdrawn.length;
- if(stream.updates===1)pushStructureStreamLog('首次形成 '+result.segments.length+' 个临时区间，覆盖已分析的 '+fmt(duration),'added');
- else if(totalChanges){
-  if(change.added.length)pushStructureStreamLog('新增 '+change.added.length+' 个候选区间：'+change.added.slice(0,3).map(s=>s.type+' '+fmt(s.start)).join('、'),'added');
-  if(change.adjusted.length)pushStructureStreamLog('调整 '+change.adjusted.length+' 个区间边界：'+change.adjusted.slice(0,3).map(x=>x.type||x.to.type).join('、'),'adjusted');
-  if(change.withdrawn.length)pushStructureStreamLog('撤回 '+change.withdrawn.length+' 个旧候选：'+change.withdrawn.slice(0,3).map(s=>s.type+' '+fmt(s.start)).join('、'),'withdrawn');
- }else pushStructureStreamLog('本轮复核：'+result.segments.length+' 个候选区间保持稳定','stable');
- stream.lastSegments=result.segments.map(s=>({...s}));
- $('structureStreamState').textContent='临时推断 · 第 '+stream.updates+' 轮';
- $('structureStreamTime').textContent=fmt(duration)+' / '+fmt(state.buffer?.duration||duration);
- $('structureStreamSegments').textContent=String(result.segments.length);
- $('structureStreamRevisions').textContent=String(Number($('structureStreamRevisions').textContent||0)+totalChanges);
- const timeline=$('timeline');timeline.innerHTML='';
- result.segments.forEach(s=>{
-  const el=document.createElement('button');el.className='segment provisional '+s.type;
-  el.style.left=s.start/(state.buffer?.duration||duration)*100+'%';
-  el.style.width=(s.end-s.start)/(state.buffer?.duration||duration)*100+'%';
-  el.style.background=({intro:'#4776b8',build:'#6557b6',drop:'#a64760',break:'#287e79',outro:'#4776b8',main:'#46546d',fake_drop:'#e39a3b',fakeout_gap:'#8e7652'})[s.type]||'#46546d';
-  el.title='临时候选 · '+s.label+' · '+fmt(s.start)+'–'+fmt(s.end)+' · '+Math.round((s.confidence||0)*100)+'%';
-  const label=document.createElement('span');label.textContent=s.label+' · ?';el.appendChild(label);
-  el.addEventListener('click',()=>{seekTo(s.start);audio.play().catch(()=>{})});timeline.appendChild(el);
- });
- ensureTimelinePlayhead();updatePlayheads();
-}
-const STRUCTURE_STAGE_LABELS={aggregate:'① 帧数据聚合',novelty:'② 多尺度结构边界候选',global:'③ 全局变点优化',classify:'④ 初步结构分类','fake-drop':'⑤ Fake Drop 识别',evolution:'⑥ Drop Evolution 识别','fake-refine':'⑦ Fake Drop 边界细分','evolution-refine':'⑧ Drop Evolution 边界修正',complete:'⑨ 最终结构收敛'};
 function renderStructureCheckpoint(checkpoint,duration){
  const snapshot=checkpoint.snapshot||{},segments=snapshot.segments||[],candidates=snapshot.candidates||[],selected=snapshot.selected||[];
  const timeline=$('timeline');timeline.innerHTML='';
@@ -428,7 +392,7 @@ try{developerToggle.checked=localStorage.getItem(DEVELOPER_MODE_KEY)==='true';ex
 function syncDeveloperControls(){developerDetails.hidden=!developerToggle.checked;tuningOption.hidden=!developerToggle.checked||!experimentalToggle.checked;tuningDetails.hidden=!developerToggle.checked||!experimentalToggle.checked||!tuningToggle.checked;if(tuningDetails.hidden)tuningDetails.open=false}
 syncDeveloperControls();
 developerToggle.addEventListener('change',()=>{try{localStorage.setItem(DEVELOPER_MODE_KEY,String(developerToggle.checked))}catch(_){}syncDeveloperControls()});
-experimentalToggle.addEventListener('change',()=>{try{localStorage.setItem(EXPERIMENTAL_FAKE_DROP_KEY,String(experimentalToggle.checked))}catch(_){}syncDeveloperControls();if(state.analysis?.frames?.length){const edm=window.EDMStructure.analyze(state.analysis,state.fakeDropSettings);state.analysis.structure=edm;state.analysis.segments=edm.segments||state.analysis.segments;if(window.SegmentStyle)state.analysis.segmentStyles=window.SegmentStyle.analyze(state.analysis.segments,edm,state.analysis);renderResults(state.analysis)}});
+experimentalToggle.addEventListener('change',async()=>{try{localStorage.setItem(EXPERIMENTAL_FAKE_DROP_KEY,String(experimentalToggle.checked))}catch(_){}syncDeveloperControls();if(state.analysis?.frames?.length){try{const current=state.analysis;const edm=await window.EDMStructure.analyze(current,state.fakeDropSettings,async checkpoint=>{renderStructureCheckpoint(checkpoint,current.duration);await yieldUI()});current.structure=edm;current.segments=edm.segments||current.segments;if(window.SegmentStyle)current.segmentStyles=window.SegmentStyle.analyze(current.segments,edm,current);renderResults(current)}catch(error){status('结构参数切换失败：'+error.message)}}});
 tuningToggle.addEventListener('change',()=>{try{localStorage.setItem(FAKE_DROP_TUNING_VISIBLE_KEY,String(tuningToggle.checked))}catch(_){}syncDeveloperControls()});
 refreshLibrary();
 })();
