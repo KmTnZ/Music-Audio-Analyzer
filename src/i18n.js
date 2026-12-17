@@ -279,8 +279,9 @@ function applyText(node){
  if(parent.closest('script,style,code,pre,textarea,[contenteditable="true"]'))return;
  const current=node.data;
  const previous=lastText.get(node);
- if(previous===current)return;
- const source=current;
+ let source;
+ if(previous===current&&sourceText.has(node))source=sourceText.get(node);
+ else{source=current;sourceText.set(node,source)}
  const rendered=translateText(source,state.locale);
  if(rendered!==current){lastText.set(node,rendered);node.data=rendered}else lastText.set(node,current);
 }
@@ -289,9 +290,14 @@ function applyAttrs(el){
  for(const attr of ['placeholder','title','aria-label','aria-description','alt']){
   if(!el.hasAttribute(attr))continue;
   const current=el.getAttribute(attr),prev=lastAttr.get(el)?.[attr];
-  if(prev===current)continue;
-  const rendered=translateText(current,state.locale);
-  if(rendered!==current){el.setAttribute(attr,rendered);const bag=lastAttr.get(el)||{};bag[attr]=rendered;lastAttr.set(el,bag)}else{const bag=lastAttr.get(el)||{};bag[attr]=current;lastAttr.set(el,bag)}
+  const originals=sourceAttr.get(el)||{};
+  let source;
+  if(prev===current&&Object.prototype.hasOwnProperty.call(originals,attr))source=originals[attr];
+  else{source=current;originals[attr]=source;sourceAttr.set(el,originals)}
+  const rendered=translateText(source,state.locale);
+  const bag=lastAttr.get(el)||{};
+  if(rendered!==current){el.setAttribute(attr,rendered);bag[attr]=rendered;lastAttr.set(el,bag)}
+  else{bag[attr]=current;lastAttr.set(el,bag)}
  }
 }
 function walk(root=document){
