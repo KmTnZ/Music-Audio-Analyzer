@@ -246,7 +246,7 @@ async function loadFile(file,options={}) {
  state.cancel=true;
  if(state.analysisPromise)await state.analysisPromise;
  if(token!==state.loadToken)return;
- state.cancel=false;state.file=file;state.buffer=null;state.analysis=null;state.libraryId=options.libraryId||null;
+ state.cancel=false;state.file=file;state.buffer=null;state.analysis=null;state.libraryId=options.libraryId||null;if($('genreAiBtn'))$('genreAiBtn').disabled=true;
  resetAnalysisDisplay();$('engineState').textContent='载入中';status('正在载入音频…');
  $('fileName').textContent=file.name||'Untitled audio';$('fileDuration').textContent='Decoding…';$('fileSize').textContent=formatBytes(file.size);
  if(state.audioUrl)URL.revokeObjectURL(state.audioUrl);
@@ -294,7 +294,7 @@ async function runAnalysis() {
    }
    if(token!==state.loadToken)return;
    if(window.SegmentStyle){progress(97,'Building segment style profiles','Comparing each section against the full-track acoustic baseline','Segment style analysis');a.segmentStyles=window.SegmentStyle.analyze(a.segments,a.structure,a)}
-   state.analysis=a;renderResults(a);progress(100,'Analysis complete','Your local feature extraction is ready','Complete');
+   state.analysis=a;renderResults(a);genreAiButton.disabled=false;progress(100,'Analysis complete','Your local feature extraction is ready','Complete');
    $('engineState').textContent=structureWarning?'分析完成 · 分段降级':'分析完成';status('分析完成 · '+a.frameCount.toLocaleString()+' frames processed'+(structureWarning?' · '+structureWarning:''));
    $('downloadReportBtn').disabled=false;
    if(state.libraryId&&window.AudioLibrary)window.AudioLibrary.update(state.libraryId,{duration:a.duration,bpm:a.bpm,segmentCount:a.segments.length,analyzedAt:Date.now()}).then(refreshLibrary).catch(()=>{});
@@ -309,8 +309,8 @@ async function runAnalysis() {
 function download(name,data,type){const blob=new Blob([data],{type}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 $('chooseBtn').addEventListener('click',()=>fileInput.click());$('openLibraryBtn').addEventListener('click',openLibrary);$('closeLibraryBtn').addEventListener('click',closeLibrary);$('libraryDialog').addEventListener('click',event=>{if(event.target===$('libraryDialog'))closeLibrary()});$('libraryDialog').addEventListener('close',()=>{$('libraryDialog').classList.add('hidden')});$('clearLibraryBtn').addEventListener('click',async()=>{if(!window.confirm('确定删除 Library 中的全部音频文件？此操作无法撤销。'))return;try{await window.AudioLibrary.clear();if(state.libraryId)state.libraryId=null;await refreshLibrary();status('本地 Library 已清空')}catch(error){status('清空 Library 失败：'+error.message)}});drop.addEventListener('click',e=>{if(e.target.closest('button'))return;fileInput.click()});fileInput.addEventListener('change',e=>{const file=e.target.files[0];if(file)loadFile(file,{saveToLibrary:true});fileInput.value=''});['dragenter','dragover'].forEach(n=>drop.addEventListener(n,e=>{e.preventDefault();drop.classList.add('drag')}));['dragleave','drop'].forEach(n=>drop.addEventListener(n,e=>{e.preventDefault();drop.classList.remove('drag')}));drop.addEventListener('drop',e=>{const file=e.dataTransfer.files[0];if(file)loadFile(file,{saveToLibrary:true})});$('analyzeBtn').addEventListener('click',runAnalysis);
 $('playBtn').addEventListener('click',()=>{if(audio.paused)audio.play().catch(error=>status('无法播放此音频：'+error.message));else audio.pause()});audio.addEventListener('play',()=>$('playBtn').textContent='Ⅱ');audio.addEventListener('pause',()=>$('playBtn').textContent='▶');audio.addEventListener('timeupdate',()=>{if(audio.duration){$('seek').value=audio.currentTime/audio.duration*1000;$('clock').textContent=fmt(audio.currentTime)+' / '+fmt(audio.duration)}updatePlayheads()});audio.addEventListener('seeked',updatePlayheads);audio.addEventListener('loadedmetadata',updatePlayheads);$('seek').addEventListener('input',()=>{if(audio.duration)seekTo(audio.value/1000*audio.duration)});
-$('clearBtn').addEventListener('click',async()=>{state.loadToken++;state.cancel=true;if(state.analysisPromise)await state.analysisPromise;audio.pause();audio.removeAttribute('src');audio.load();if(state.audioUrl)URL.revokeObjectURL(state.audioUrl);state.audioUrl=null;state.file=null;state.buffer=null;state.analysis=null;state.libraryId=null;state.cancel=false;fileInput.value='';$('fileName').textContent='尚未载入音频';$('fileDuration').textContent='';$('fileSize').textContent='';$('analyzeBtn').disabled=true;$('playBtn').disabled=true;$('seek').disabled=true;$('clock').textContent='00:00 / 00:00';$('engineState').textContent='等待音频';resetAnalysisDisplay();status('已清空当前音频')});
-$('exportBtn').addEventListener('click',()=>{if(!state.analysis)return status('请先分析音频');download('music-analysis.json',JSON.stringify({file:state.file?.name,raw_features:{...state.analysis,frames:state.analysis.frames.slice(0,2000)},detected_events:state.analysis.events,semantic_candidates:state.analysis.segments,fake_drop_events:state.analysis.structure?.fakeDrops||[],drop_evolution:state.analysis.structure?.dropEvolution||null,fake_drop_settings:{...state.fakeDropSettings},segment_style_analysis:state.analysis.segmentStyles||null},null,2),'application/json')});
+$('clearBtn').addEventListener('click',async()=>{state.loadToken++;state.cancel=true;if(state.analysisPromise)await state.analysisPromise;audio.pause();audio.removeAttribute('src');audio.load();if(state.audioUrl)URL.revokeObjectURL(state.audioUrl);state.audioUrl=null;state.file=null;state.buffer=null;state.analysis=null;state.libraryId=null;state.cancel=false;if($('genreAiBtn'))$('genreAiBtn').disabled=true;fileInput.value='';$('fileName').textContent='尚未载入音频';$('fileDuration').textContent='';$('fileSize').textContent='';$('analyzeBtn').disabled=true;$('playBtn').disabled=true;$('seek').disabled=true;$('clock').textContent='00:00 / 00:00';$('engineState').textContent='等待音频';resetAnalysisDisplay();status('已清空当前音频')});
+$('exportBtn').addEventListener('click',()=>{if(!state.analysis)return status('请先分析音频');download('music-analysis.json',JSON.stringify({file:state.file?.name,raw_features:{...state.analysis,frames:state.analysis.frames.slice(0,2000)},detected_events:state.analysis.events,semantic_candidates:state.analysis.segments,fake_drop_events:state.analysis.structure?.fakeDrops||[],drop_evolution:state.analysis.structure?.dropEvolution||null,fake_drop_settings:{...state.fakeDropSettings},segment_style_analysis:state.analysis.segmentStyles||null,segment_genre_ai:state.analysis.genreAI||null},null,2),'application/json')});
 $('importBtn').addEventListener('click',()=> $('jsonFile').click());$('jsonFile').addEventListener('change',async e=>{
  const file=e.target.files?.[0];if(!file)return;
  const token=++state.loadToken;state.cancel=true;if(state.analysisPromise)await state.analysisPromise;
@@ -321,12 +321,12 @@ $('importBtn').addEventListener('click',()=> $('jsonFile').click());$('jsonFile'
   if(!raw.segments.length)throw Error('文件中没有可显示的结构分段');
   const analysis={...raw,events:Array.isArray(imported.detected_events)?imported.detected_events:(Array.isArray(raw.events)?raw.events:[]),segments:Array.isArray(imported.semantic_candidates)&&imported.semantic_candidates.length?imported.semantic_candidates:raw.segments};
   analysis.structure={...(raw.structure||{}),fakeDrops:Array.isArray(imported.fake_drop_events)?imported.fake_drop_events:(raw.structure?.fakeDrops||[]),dropEvolution:imported.drop_evolution||raw.structure?.dropEvolution||null};
-  analysis.segmentStyles=imported.segment_style_analysis||raw.segmentStyles||null;
+  analysis.segmentStyles=imported.segment_style_analysis||raw.segmentStyles||null;analysis.genreAI=imported.segment_genre_ai||null;
   audio.pause();audio.removeAttribute('src');audio.load();if(state.audioUrl)URL.revokeObjectURL(state.audioUrl);state.audioUrl=null;
   state.file={name:imported.file||file.name.replace(/\.json$/i,'')};state.buffer=null;state.analysis=analysis;state.libraryId=null;state.cancel=false;
   $('fileName').textContent=state.file.name+' · JSON 归档';$('fileDuration').textContent=fmt(analysis.duration);$('fileSize').textContent='分析归档';
   $('playBtn').disabled=true;$('seek').disabled=true;$('clock').textContent='— / '+fmt(analysis.duration);$('analyzeBtn').disabled=true;
-  renderResults(analysis);$('engineState').textContent='已导入分析结果';hideProgress();
+  renderResults(analysis);if($('genreAiBtn'))$('genreAiBtn').disabled=true;if(analysis.genreAI)renderGenreAIResults(analysis.genreAI);$('engineState').textContent='已导入分析结果';hideProgress();
   status('分析结果已导入。可以查看分段、事件、导出报告或生成 AI 解读；JSON 不包含原始音频，因此不能播放或重新分析');
  } catch(err) {if(token===state.loadToken)status('JSON 导入失败：'+err.message)}
  finally {e.target.value='';if(token===state.loadToken)state.cancel=false}
@@ -351,5 +351,56 @@ developerToggle.addEventListener('change',()=>{try{localStorage.setItem(DEVELOPE
 experimentalToggle.addEventListener('change',()=>{try{localStorage.setItem(EXPERIMENTAL_FAKE_DROP_KEY,String(experimentalToggle.checked))}catch(_){}syncDeveloperControls();if(state.analysis?.frames?.length){const edm=window.EDMStructure.analyze(state.analysis,state.fakeDropSettings);state.analysis.structure=edm;state.analysis.segments=edm.segments||state.analysis.segments;if(window.SegmentStyle)state.analysis.segmentStyles=window.SegmentStyle.analyze(state.analysis.segments,edm,state.analysis);renderResults(state.analysis)}});
 tuningToggle.addEventListener('change',()=>{try{localStorage.setItem(FAKE_DROP_TUNING_VISIBLE_KEY,String(tuningToggle.checked))}catch(_){}syncDeveloperControls()});
 audio.addEventListener('error',()=>{if(state.file&&audio.error)status('音频播放器暂时无法播放此文件（代码 '+audio.error.code+'），仍可尝试本地分析')});
+
+function renderGenreAIResults(report){
+ const host=$('genreAiResults');if(!host)return;host.innerHTML='';
+ if(!report?.results?.length){host.textContent='暂无 AI 识别结果';return}
+ report.results.forEach(item=>{
+  const card=document.createElement('article');card.className='genre-ai-result';
+  const head=document.createElement('div');head.className='genre-ai-result-head';
+  const title=document.createElement('strong');title.textContent='Part '+item.index+' · '+fmt(item.start)+'–'+fmt(item.end);
+  const stateLabel=document.createElement('span');stateLabel.className='genre-ai-state';stateLabel.textContent=item.status==='complete'?'已完成':item.status==='skipped'?'已跳过':'失败';
+  head.append(title,stateLabel);card.appendChild(head);
+  if(item.status==='complete'){
+   const genre=document.createElement('h3');genre.className='genre-ai-primary';genre.textContent=item.primaryGenre;card.appendChild(genre);
+   const tags=document.createElement('div');tags.className='genre-ai-tags';
+   [...(item.secondaryGenres||[]),...(item.soundCharacteristics||[])].forEach(value=>{const tag=document.createElement('span');tag.textContent=value;tags.appendChild(tag)});
+   card.appendChild(tags);
+   const description=document.createElement('p');description.textContent=item.description||'模型没有提供解释';card.appendChild(description);
+   if(item.evidence?.length){const evidence=document.createElement('p');evidence.className='genre-ai-muted';evidence.textContent='依据：'+item.evidence.join('；');card.appendChild(evidence)}
+   if(item.uncertainty){const uncertainty=document.createElement('p');uncertainty.className='genre-ai-muted';uncertainty.textContent='不确定性：'+item.uncertainty;card.appendChild(uncertainty)}
+   const confidence=document.createElement('p');confidence.className='genre-ai-muted';confidence.textContent='模型自报信心：'+(item.modelConfidence===null?'未提供':Math.round(item.modelConfidence*100)+'%')+' · '+(item.needsReview?'建议人工复核':'模型未标记复核');card.appendChild(confidence);
+  }else{const error=document.createElement('p');error.textContent=item.error||'未完成';card.appendChild(error)}
+  host.appendChild(card);
+ });
+}
+const genreAiButton=$('genreAiBtn');
+if(genreAiButton){
+ const endpointInput=$('genreAiEndpoint'),modelInput=$('genreAiModel'),keyInput=$('genreAiKey'),statusNode=$('genreAiStatus');
+ endpointInput.value=localStorage.getItem('music-analyzer.genre-ai.endpoint')||'';
+ modelInput.value=localStorage.getItem('music-analyzer.genre-ai.model')||'moss-music';
+ genreAiButton.disabled=!(state.buffer&&state.analysis?.segments?.length);
+ if(state.analysis?.genreAI)renderGenreAIResults(state.analysis.genreAI);
+ genreAiButton.addEventListener('click',async()=>{
+  if(!window.SegmentGenreAI){statusNode.textContent='AI 分类模块未加载，请刷新页面重试';return}
+  if(!state.buffer||!state.analysis?.segments?.length){statusNode.textContent='请先载入并分析原始音频';return}
+  if(!endpointInput.value.trim()){statusNode.textContent='请先填写模型服务地址';endpointInput.focus();return}
+  genreAiButton.disabled=true;endpointInput.disabled=true;modelInput.disabled=true;keyInput.disabled=true;
+  statusNode.textContent='正在准备片段音频…';$('engineState').textContent='逐段 AI 分类中';
+  try{
+   localStorage.setItem('music-analyzer.genre-ai.endpoint',endpointInput.value.trim());
+   localStorage.setItem('music-analyzer.genre-ai.model',modelInput.value.trim());
+   const report=await window.SegmentGenreAI.analyze({
+    buffer:state.buffer,segments:state.analysis.segments,
+    endpoint:endpointInput.value,apiKey:keyInput.value,model:modelInput.value,
+    onProgress:event=>{statusNode.textContent='正在识别第 '+(event.index+1)+' / '+event.total+' 段 · '+fmt(event.segment.start)+'–'+fmt(event.segment.end)}
+   });
+   state.analysis.genreAI=report;renderGenreAIResults(report);
+   statusNode.textContent='识别完成：成功 '+report.diagnostics.completed+' 段，失败 '+report.diagnostics.failed+' 段，跳过 '+report.diagnostics.skipped+' 段。原始分段未被修改。';
+  }catch(error){statusNode.textContent='识别失败：'+error.message}
+  finally{genreAiButton.disabled=!state.buffer;endpointInput.disabled=false;modelInput.disabled=false;keyInput.disabled=false;$('engineState').textContent='分析完成'}
+ });
+}
+
 refreshLibrary();
 })();
