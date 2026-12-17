@@ -4,10 +4,39 @@ const WASM_URL='https://cdn.jsdelivr.net/npm/essentia.js@0.1.3/dist/essentia-was
 const ESSENTIA_MODEL_URL='https://cdn.jsdelivr.net/npm/essentia.js@0.1.3/dist/essentia.js-model.umd.js';
 const MODEL_URL='https://cdn.jsdelivr.net/gh/MTG/essentia.js@819c00e8f034dc709e3d330ed8ac9ed37dfdb767/examples/demos/discogs-autotagging/views/src/audio/model-tfjs/model.json';
 let model=null,extractor=null,loading=null,generation=0,classifyQueue=Promise.resolve();
+function loadExternalScript(name,urls,isReady){
+ if(isReady())return;
+ const failures=[];
+ for(const url of urls){
+  try{
+   importScripts(url);
+   if(isReady())return;
+   failures.push(url+'（脚本已执行，但未注册预期模块）');
+  }catch(error){
+   failures.push(url+'（'+(error&&error.message?error.message:String(error))+'）');
+  }
+ }
+ throw new Error(name+'加载失败。已尝试多个 CDN：'+failures.join('；')+'。请检查当前网络是否能访问公共 CDN，然后重试。');
+}
 async function loadRuntime(){
- if(self.tf&&self.EssentiaModel&&self.Module&&self.SegmentGenreLabels)return;
- importScripts(TFJS_URL,WASM_URL,ESSENTIA_MODEL_URL,'./genre-ai-labels.js');
- if(!self.tf||!self.EssentiaModel||!self.Module||!Array.isArray(self.SegmentGenreLabels))throw new Error('音乐模型运行库未能完整加载');
+ if(self.tf&&self.EssentiaModel&&self.Module&&Array.isArray(self.SegmentGenreLabels))return;
+ self.postMessage({type:'status',stage:'runtime',message:'正在加载推理运行库（自动尝试备用 CDN）…'});
+ loadExternalScript('TensorFlow.js',[
+  TFJS_URL,
+  'https://unpkg.com/@tensorflow/tfjs@3.11.0/dist/tf.min.js'
+ ],()=>!!(self.tf&&typeof self.tf.ready==='function'));
+ loadExternalScript('Essentia WASM',[
+  WASM_URL,
+  'https://unpkg.com/essentia.js@0.1.3/dist/essentia-wasm.umd.js',
+  'https://fastly.jsdelivr.net/npm/essentia.js@0.1.3/dist/essentia-wasm.umd.js'
+ ],()=>!!self.Module);
+ loadExternalScript('Essentia 模型接口',[
+  ESSENTIA_MODEL_URL,
+  'https://unpkg.com/essentia.js@0.1.3/dist/essentia.js-model.umd.js',
+  'https://fastly.jsdelivr.net/npm/essentia.js@0.1.3/dist/essentia.js-model.umd.js'
+ ],()=>!!(self.EssentiaModel&&self.EssentiaModel.TensorflowMusiCNN));
+ if(!Array.isArray(self.SegmentGenreLabels))importScripts('./genre-ai-labels.js');
+ if(!self.tf||!self.EssentiaModel||!self.Module||!Array.isArray(self.SegmentGenreLabels))throw new Error('音乐模型运行库未能完整加载：缺少 TensorFlow.js、Essentia WASM、EssentiaModel 或 400 类标签表');
 }
 async function initialize(){
  if(model&&extractor)return;
