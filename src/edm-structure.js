@@ -671,7 +671,7 @@
     // never erase the primary full-track segmentation or prevent the timeline rendering.
     let fakeDrops = [], fakeDropError = null;
     const detector = (() => {
-      try { return localStorage.getItem('music-analyzer.experimental-fake-drop.v1') === 'true' && window.FakeDropExperimental ? window.FakeDropExperimental : window.FakeDrop; }
+      try { return localStorage.getItem('music-analyzer.developer-mode.v1') === 'true' && localStorage.getItem('music-analyzer.experimental-fake-drop.v1') === 'true' && window.FakeDropExperimental ? window.FakeDropExperimental : window.FakeDrop; }
       catch (_) { return window.FakeDrop; }
     })();
     if (detector) {
