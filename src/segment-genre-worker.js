@@ -27,9 +27,12 @@ async function loadRuntime(){debug('runtime_loading_started',{userAgent:self.nav
   TFJS_URL,
   'https://unpkg.com/@tensorflow/tfjs@3.11.0/dist/tf.min.js'
  ],()=>!!(self.tf&&typeof self.tf.ready==='function'));
+ // Essentia's Emscripten bundle appends `exports.EssentiaWASM = Module` even in its browser build.
+ // Provide the CommonJS-style export object explicitly inside this classic Worker.
+ self.exports=self.exports||{};
  const wasmScriptUrl=loadExternalScript('Essentia WASM',[
   WASM_URL,
- ],()=>!!self.Module);
+ ],()=>!!(self.Module&&self.exports?.EssentiaWASM));
  loadExternalScript('Essentia 模型接口',[
   ESSENTIA_MODEL_URL,
  ],()=>!!(self.EssentiaModel&&self.EssentiaModel.TensorflowMusiCNN));
