@@ -346,7 +346,7 @@ $('downloadReportBtn').addEventListener('click',()=>{if(state.analysis)download(
 const DEEPSEEK_KEY_STORAGE='musicAnalyzer.deepseekApiKey.v1';
 const apiKeyInput=$('apiKey'),apiKeyStatus=$('apiKeyStatus');
 try{const savedKey=localStorage.getItem(DEEPSEEK_KEY_STORAGE);if(savedKey){apiKeyInput.value=savedKey;apiKeyStatus.textContent='已从此设备恢复上次保存的 Key'}}catch(_){apiKeyStatus.textContent='浏览器存储不可用，本次输入不会跨会话保存'}
-apiKeyInput.addEventListener('change',()=>{
+apiKeyInput.addEventListener('input',()=>{
  const key=apiKeyInput.value.trim();
  try{if(key){localStorage.setItem(DEEPSEEK_KEY_STORAGE,key);apiKeyStatus.textContent='Key 已保存在此设备'}else{localStorage.removeItem(DEEPSEEK_KEY_STORAGE);apiKeyStatus.textContent='未保存 API Key'}}catch(_){apiKeyStatus.textContent='无法保存：浏览器存储不可用'}
 });
