@@ -112,7 +112,7 @@ function renderFrameStream(frames,processed,total){
  });
  drawEnergy(frames,state.buffer?.duration||audio.duration||0,frames[frames.length-1]?.t||0);
 }
-function drawEnergy(frames,duration=state.buffer?.duration||audio.duration||0,processedTime=duration){const c=$('energy'),ctx=c.getContext('2d'),w=c.width,h=c.height,total=Math.max(.001,duration||frames[frames.length-1]?.t||1);ctx.clearRect(0,0,w,h);ctx.fillStyle='#0b101a';ctx.fillRect(0,0,w,h);for(let i=1;i<4;i++){ctx.strokeStyle='#222c40';ctx.beginPath();ctx.moveTo(0,h*i/4);ctx.lineTo(w,h*i/4);ctx.stroke()}const series=[['rms','#8b7cff'],['low','#35d6c4'],['mid','#5b9dff'],['high','#ffbd69']];series.forEach(([key,color])=>{ctx.strokeStyle=color;ctx.lineWidth=2;ctx.beginPath();frames.forEach((f,i)=>{const x=clamp((Number(f.t)||0)/total)*w,y=h-8-clamp(f[key])*(h-16);i?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.stroke()});const cursor=clamp((Number(processedTime)||0)/total)*w;ctx.strokeStyle='#f5f2ff';ctx.lineWidth=1.5;ctx.setLineDash([4,4]);ctx.beginPath();ctx.moveTo(cursor,5);ctx.lineTo(cursor,h-5);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle='#e6e0ff';ctx.font='11px system-ui';ctx.fillText(fmt(processedTime),Math.min(w-48,Math.max(4,cursor+5)),13)}
+function drawEnergy(frames,duration=state.buffer?.duration||audio.duration||0,processedTime=duration){const c=$('energy'),ctx=c.getContext('2d'),w=c.width,h=c.height,total=Math.max(.001,duration||frames[frames.length-1]?.t||1);ctx.clearRect(0,0,w,h);ctx.fillStyle='#0b101a';ctx.fillRect(0,0,w,h);for(let i=1;i<4;i++){ctx.strokeStyle='#222c40';ctx.beginPath();ctx.moveTo(0,h*i/4);ctx.lineTo(w,h*i/4);ctx.stroke()}const series=[['rms','#8b7cff'],['low','#35d6c4'],['mid','#5b9dff'],['high','#ffbd69']];series.forEach(([key,color])=>{ctx.strokeStyle=color;ctx.lineWidth=2;ctx.beginPath();frames.forEach((f,i)=>{const x=clamp((Number(f.t)||0)/total)*w,y=h-8-clamp(f[key])*(h-16);i?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.stroke()});const cursor=clamp((Number(processedTime)||0)/total)*w;ctx.strokeStyle='#f5f2ff';ctx.lineWidth=1.5;ctx.setLineDash([4,4]);ctx.beginPath();ctx.moveTo(cursor,5);ctx.lineTo(cursor,h-5);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle='#e6e0ff';ctx.font='11px system-ui';ctx.fillText(fmt(processedTime),Math.min(w-48,Math.max(4,cursor+5)),13);ctx.fillStyle='#8795ad';ctx.font='10px system-ui';for(let tick=0;tick<=4;tick++){const x=w*tick/4;const label=fmt(total*tick/4);ctx.fillText(label,Math.min(w-34,Math.max(2,x-12)),h-2)}}
 function seekTo(time){if(!Number.isFinite(audio.duration)||!audio.duration)return;audio.currentTime=clamp(time,0,audio.duration);updatePlayheads()}
 function setupPlayheads(){
  document.querySelectorAll('canvas.waveform,canvas.chart').forEach(canvas=>{
@@ -201,15 +201,19 @@ function renderStructureCheckpoint(checkpoint,duration){
  if(segments.length){
   segments.forEach(s=>{const el=document.createElement('button');el.className='segment provisional '+s.type;el.style.left=s.start/total*100+'%';el.style.width=(s.end-s.start)/total*100+'%';el.style.background=colors[s.type]||colors.main;el.title=(STRUCTURE_STAGE_LABELS[checkpoint.stage]||checkpoint.stage)+' · '+s.label+' · '+fmt(s.start)+'–'+fmt(s.end);const label=document.createElement('span');label.textContent=s.label;el.appendChild(label);el.addEventListener('click',()=>{seekTo(s.start);audio.play().catch(()=>{})});timeline.appendChild(el)});
  }else{
+  if(checkpoint.stage==='global'){
+   const kept=new Set(selected.map(p=>p.index));
+   candidates.filter(p=>!kept.has(p.index)).forEach(p=>{const marker=document.createElement('i');marker.className='structure-boundary-marker rejected';marker.style.left=clamp((Number(p.time)||0)/total)*100+'%';marker.title='全局优化剔除候选 · '+fmt(p.time)+' · score '+Number(p.score||0).toFixed(2);timeline.appendChild(marker)});
+  }
   const points=checkpoint.stage==='novelty'?candidates:selected;
-  points.forEach((p,i)=>{const marker=document.createElement('i');marker.className='structure-boundary-marker '+(checkpoint.stage==='novelty'?'candidate':'selected');marker.style.left=clamp((Number(p.time)||0)/total)*100+'%';marker.title=(checkpoint.stage==='novelty'?'边界候选 ':'已选边界 ')+fmt(p.time)+' · '+Math.round((p.confidence||0)*100)+'%';timeline.appendChild(marker)});
+  points.forEach(p=>{const marker=document.createElement('i');marker.className='structure-boundary-marker '+(checkpoint.stage==='novelty'?'candidate':'selected');marker.style.left=clamp((Number(p.time)||0)/total)*100+'%';marker.title=(checkpoint.stage==='novelty'?'边界候选 ':'全局保留边界 ')+fmt(p.time)+' · '+Math.round((p.confidence||0)*100)+'%';timeline.appendChild(marker)});
  }
  if(snapshot.fakeDrops?.length){
   snapshot.fakeDrops.forEach(event=>{for(const [time,kind] of [[event.teaseStart,'tease'],[event.collapseTime,'collapse'],[event.realDropStart,'real']]){const marker=document.createElement('i');marker.className='structure-boundary-marker fake-'+kind;marker.style.left=clamp(time/total)*100+'%';marker.title='Fake Drop '+kind+' · '+fmt(time);timeline.appendChild(marker)}});
  }
  ensureTimelinePlayhead();updatePlayheads();
  const stream=state.structureStream;stream.updates++;
- $('structureStreamState').textContent='算法阶段 '+stream.updates+' / 9';
+ $('structureStreamState').textContent='正在执行 · 第 '+stream.updates+' 阶段';
  $('structureStreamTime').textContent=fmt(duration)+' / '+fmt(duration);
  $('structureStreamSegments').textContent=String(segments.length||selected.length||candidates.length);
  if(['novelty','global','classify','fake-drop','evolution','fake-refine','evolution-refine','complete'].includes(checkpoint.stage))$('structureStreamRevisions').textContent=String(Number($('structureStreamRevisions').textContent||0)+(checkpoint.stage==='novelty'?candidates.length:checkpoint.stage==='global'?selected.length:0));
