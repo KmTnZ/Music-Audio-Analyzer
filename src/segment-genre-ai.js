@@ -150,7 +150,7 @@
     let data;
     try { data = JSON.parse(cleaned.slice(start, end + 1)); }
     catch (_) { throw new Error('模型返回了无法解析的 JSON：' + text.slice(0, 220)); }
-    const confidence = Number(data.model_confidence);
+    const confidence = data.model_confidence == null ? NaN : Number(data.model_confidence);
     return {
       primaryGenre: String(data.primary_genre || 'Unknown / insufficient evidence').slice(0, 100),
       secondaryGenres: Array.isArray(data.secondary_genres) ? data.secondary_genres.map(String).slice(0, 6) : [],
