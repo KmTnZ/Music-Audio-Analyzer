@@ -44,7 +44,7 @@
     return url.toString();
   }
 
-  function encodeWav(buffer, start, end) {
+  async function encodeWav(buffer, start, end) {
     const sourceRate = buffer.sampleRate;
     const first = clamp(Math.floor(start * sourceRate), 0, buffer.length);
     const last = clamp(Math.ceil(end * sourceRate), first, buffer.length);
@@ -57,20 +57,47 @@
 
     const channelData = Array.from({ length: buffer.numberOfChannels || 1 }, (_, index) => buffer.getChannelData(index));
     const outputLength = Math.max(1, Math.floor(duration * SAMPLE_RATE));
+    let samples;
+
+    // Prefer the browser's offline audio resampler: unlike linear interpolation,
+    // it applies proper sample-rate conversion filtering before reducing to 16 kHz.
+    if (typeof OfflineAudioContext !== 'undefined') {
+      const offline = new OfflineAudioContext(1, outputLength, SAMPLE_RATE);
+      const mono = offline.createBuffer(1, sourceLength, sourceRate);
+      const monoData = mono.getChannelData(0);
+      for (let i = 0; i < sourceLength; i++) {
+        let sum = 0;
+        for (const channel of channelData) sum += channel[first + i] || 0;
+        monoData[i] = sum / channelData.length;
+      }
+      const source = offline.createBufferSource();
+      source.buffer = mono;
+      source.connect(offline.destination);
+      source.start(0);
+      const rendered = await offline.startRendering();
+      samples = rendered.getChannelData(0);
+    } else {
+      // Compatibility fallback for browsers without OfflineAudioContext.
+      samples = new Float32Array(outputLength);
+      for (let i = 0; i < outputLength; i++) {
+        const position = i * sourceRate / SAMPLE_RATE;
+        const left = Math.min(sourceLength - 1, Math.floor(position));
+        const right = Math.min(sourceLength - 1, left + 1);
+        const fraction = position - left;
+        let sum = 0;
+        for (const channel of channelData) {
+          const x = channel[first + left] || 0;
+          const y = channel[first + right] || 0;
+          sum += x + (y - x) * fraction;
+        }
+        samples[i] = sum / channelData.length;
+      }
+    }
+
     const pcm = new Int16Array(outputLength);
     for (let i = 0; i < outputLength; i++) {
-      const sourcePosition = first + i * sourceRate / SAMPLE_RATE;
-      const left = Math.min(buffer.length - 1, Math.floor(sourcePosition));
-      const right = Math.min(buffer.length - 1, left + 1);
-      const fraction = sourcePosition - left;
-      let sample = 0;
-      for (const channel of channelData) {
-        const a = channel[left] || 0;
-        const b = channel[right] || 0;
-        sample += a + (b - a) * fraction;
-      }
-      sample /= channelData.length;
-      pcm[i] = Math.round(clamp(sample, -1, 1) * (sample < 0 ? 32768 : 32767));
+      const sample = clamp(samples[i] || 0, -1, 1);
+      pcm[i] = Math.round(sample * (sample < 0 ? 32768 : 32767));
     }
 
     const wav = new ArrayBuffer(44 + pcm.length * 2);
@@ -138,7 +165,7 @@
   }
 
   async function classifyOne({ buffer, segment, index, endpoint, apiKey, model, signal }) {
-    const clip = encodeWav(buffer, Number(segment.start), Number(segment.end));
+    const clip = await encodeWav(buffer, Number(segment.start), Number(segment.end));
     const audioUrl = await blobToDataUrl(clip);
     const prompt = [
       'You are an expert electronic music listening analyst. Classify ONLY the supplied audio clip, not the whole song.',
