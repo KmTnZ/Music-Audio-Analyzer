@@ -377,8 +377,7 @@ function renderGenreAIResults(report){
 const genreAiButton=$('genreAiBtn');
 if(genreAiButton){
  const endpointInput=$('genreAiEndpoint'),modelInput=$('genreAiModel'),keyInput=$('genreAiKey'),statusNode=$('genreAiStatus');
- endpointInput.value=localStorage.getItem('music-analyzer.genre-ai.endpoint')||'';
- modelInput.value=localStorage.getItem('music-analyzer.genre-ai.model')||'default';
+ try{endpointInput.value=localStorage.getItem('music-analyzer.genre-ai.endpoint')||'';modelInput.value=localStorage.getItem('music-analyzer.genre-ai.model')||'default'}catch(_){modelInput.value='default'}
  genreAiButton.disabled=!(state.buffer&&state.analysis?.segments?.length);
  if(state.analysis?.genreAI)renderGenreAIResults(state.analysis.genreAI);
  genreAiButton.addEventListener('click',async()=>{
@@ -388,8 +387,7 @@ if(genreAiButton){
   genreAiButton.disabled=true;endpointInput.disabled=true;modelInput.disabled=true;keyInput.disabled=true;
   statusNode.textContent='正在准备片段音频…';$('engineState').textContent='逐段 AI 分类中';
   try{
-   localStorage.setItem('music-analyzer.genre-ai.endpoint',endpointInput.value.trim());
-   localStorage.setItem('music-analyzer.genre-ai.model',modelInput.value.trim());
+   try{localStorage.setItem('music-analyzer.genre-ai.endpoint',endpointInput.value.trim());localStorage.setItem('music-analyzer.genre-ai.model',modelInput.value.trim())}catch(_){}
    const report=await window.SegmentGenreAI.analyze({
     buffer:state.buffer,segments:state.analysis.segments,
     endpoint:endpointInput.value,apiKey:keyInput.value,model:modelInput.value,
