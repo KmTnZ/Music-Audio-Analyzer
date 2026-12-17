@@ -464,12 +464,14 @@ const tuningToggle=$('fakeDropTuningToggle'),tuningDetails=$('fakeDropTuningDeta
 const genreAiEnabledToggle=$('genreAiEnabledToggle'),genreAiPanel=$('genreAiPanel');
 const multiTrackCompareToggle=$('multiTrackCompareToggle'),multiTrackComparePanel=$('multiTrackComparePanel');
 const analysisBoundaryToggle=$('analysisBoundaryToggle'),analysisBoundaryPanel=$('analysisBoundaryPanel');
+const segmentStyleToggle=$('segmentStyleToggle'),segmentStylePanel=$('segmentStylePanel');
 const deepseekEnabledToggle=$('deepseekEnabledToggle'),deepseekPanel=$('deepseekPanel');
 try{developerToggle.checked=localStorage.getItem(DEVELOPER_MODE_KEY)==='true';experimentalToggle.checked=localStorage.getItem(EXPERIMENTAL_FAKE_DROP_KEY)==='true';tuningToggle.checked=localStorage.getItem(FAKE_DROP_TUNING_VISIBLE_KEY)==='true'}catch(_){}
 genreAiEnabledToggle.checked=false;
 deepseekEnabledToggle.checked=false;
 multiTrackCompareToggle.checked=false;
 analysisBoundaryToggle.checked=false;
+segmentStyleToggle.checked=false;
 function cancelDeepSeekAnalysis(){
  if(deepSeekAbortController)deepSeekAbortController.abort();
 }
@@ -486,9 +488,10 @@ function cancelExperimentalLocalAI(){
 function syncDeveloperControls(){
  const developerEnabled=developerToggle.checked;
  developerDetails.hidden=!developerEnabled;
- if(!developerEnabled){multiTrackCompareToggle.checked=false;analysisBoundaryToggle.checked=false}
+ if(!developerEnabled){multiTrackCompareToggle.checked=false;analysisBoundaryToggle.checked=false;segmentStyleToggle.checked=false}
  multiTrackComparePanel.hidden=!(developerEnabled&&multiTrackCompareToggle.checked);
  analysisBoundaryPanel.hidden=!(developerEnabled&&analysisBoundaryToggle.checked);
+ segmentStylePanel.hidden=!(developerEnabled&&segmentStyleToggle.checked);
  tuningOption.hidden=!developerEnabled||!experimentalToggle.checked;
  tuningDetails.hidden=!developerEnabled||!experimentalToggle.checked||!tuningToggle.checked;
  if(tuningDetails.hidden)tuningDetails.open=false;
@@ -522,6 +525,9 @@ developerToggle.addEventListener('change',()=>{
  syncDeveloperControls();
  rebuildStructureForDeveloperMode();
 });
+multiTrackCompareToggle.addEventListener('change',syncDeveloperControls);
+analysisBoundaryToggle.addEventListener('change',syncDeveloperControls);
+segmentStyleToggle.addEventListener('change',syncDeveloperControls);
 genreAiEnabledToggle.addEventListener('change',()=>{
  if(!genreAiEnabledToggle.checked)cancelExperimentalLocalAI();
  syncDeveloperControls();
