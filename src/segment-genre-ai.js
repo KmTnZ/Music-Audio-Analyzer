@@ -5,12 +5,14 @@ const MODEL_ID='MTG Discogs-EffNet · 400 styles';
 let worker=null,ready=null,pending=new Map(),nextId=1,activeRun=0;
 function getWorker(){
  if(worker)return worker;
+ window.MusicAnalyzerDiagnostics?.log('worker_created',{url:WORKER_PATH});
  worker=new Worker(WORKER_PATH);
  worker.onmessage=event=>{
   const d=event.data||{};
   if(d.type==='ready'){if(ready){ready.resolve(d);ready=null}return}
-  if(d.type==='status'){if(ready?.onStatus)ready.onStatus(d);for(const p of pending.values())p.onProgress?.({phase:d.stage,message:d.message});return}
-  if(d.type==='fatal'){const e=new Error(d.error||'模型初始化失败');if(ready){ready.reject(e);ready=null}for(const [id,p]of pending){p.reject(e);pending.delete(id)}return}
+  if(d.type==='status'){window.MusicAnalyzerDiagnostics?.log('worker_status',d);if(ready?.onStatus)ready.onStatus(d);for(const p of pending.values())p.onProgress?.({phase:d.stage,message:d.message});return}
+  if(d.type==='debug'){window.MusicAnalyzerDiagnostics?.log(d.event||'worker_debug',d.details||{});return}
+  if(d.type==='fatal'){window.MusicAnalyzerDiagnostics?.log('worker_fatal',{error:d.error||'模型初始化失败'});const e=new Error(d.error||'模型初始化失败');if(ready){ready.reject(e);ready=null}for(const [id,p]of pending){p.reject(e);pending.delete(id)}return}
   if(d.type==='patch-progress'){const p=pending.get(d.requestId);p?.onProgress?.({phase:'inference',done:d.done,total:d.total});return}
   if(d.type==='result'||d.type==='cancelled'){
    const p=pending.get(d.requestId);if(!p)return;pending.delete(d.requestId);
@@ -19,6 +21,7 @@ function getWorker(){
   }
  };
  worker.onerror=e=>{
+  window.MusicAnalyzerDiagnostics?.log('worker_error',{message:e.message||null,filename:e.filename||null,lineno:e.lineno||null,colno:e.colno||null});
   const error=new Error(e.message||'本地模型 Worker 发生错误');
   if(ready){ready.reject(error);ready=null}
   for(const [id,p]of pending){p.reject(error);pending.delete(id)}
@@ -26,6 +29,7 @@ function getWorker(){
  return worker;
 }
 function loadModel(onStatus){
+ window.MusicAnalyzerDiagnostics?.log('model_initialization_requested',{workerPath:WORKER_PATH});
  const w=getWorker();
  if(ready){if(onStatus)ready.onStatus=onStatus;return ready.promise}
  let resolve,reject;
@@ -35,6 +39,7 @@ function loadModel(onStatus){
  return promise;
 }
 async function extractSegment(buffer,start,end){
+ window.MusicAnalyzerDiagnostics?.log('segment_extraction_started',{start,end,sourceSampleRate:buffer.sampleRate,sourceChannels:buffer.numberOfChannels});
  const rate=buffer.sampleRate;
  const first=Math.max(0,Math.min(buffer.length,Math.floor(start*rate)));
  const last=Math.max(first,Math.min(buffer.length,Math.ceil(end*rate)));
@@ -51,7 +56,7 @@ async function extractSegment(buffer,start,end){
  for(let i=0;i<length;i++){let sum=0;for(const channel of channels)sum+=channel[first+i]||0;data[i]=sum/channels.length}
  const source=context.createBufferSource();source.buffer=mono;source.connect(context.destination);source.start(0);
  const rendered=await context.startRendering();
- return new Float32Array(rendered.getChannelData(0));
+ const output=new Float32Array(rendered.getChannelData(0));window.MusicAnalyzerDiagnostics?.log('segment_extraction_completed',{start,end,duration,sampleCount:output.length,targetSampleRate:SAMPLE_RATE});return output;
 }
 function summarize(scores,duration,patchCount,frameCount,backend,index,segment){
  const labels=window.SegmentGenreLabels||[];
@@ -79,7 +84,7 @@ async function analyze({buffer,segments,onProgress}){
  const results=[];
  for(let index=0;index<segments.length;index++){
   if(run!==activeRun)throw new DOMException('分类已取消','AbortError');
-  const segment=segments[index];
+  const segment=segments[index];window.MusicAnalyzerDiagnostics?.log('segment_classification_started',{index:index+1,total:segments.length,start:segment.start,end:segment.end});
   onProgress?.({phase:'segment',index,total:segments.length,segment,message:'正在提取第 '+(index+1)+' / '+segments.length+' 段音频…'});
   try{
    const samples=await extractSegment(buffer,Number(segment.start),Number(segment.end));
@@ -91,10 +96,10 @@ async function analyze({buffer,segments,onProgress}){
     w.postMessage({type:'classify',requestId,samples,duration:Number(segment.end)-Number(segment.start)},[samples.buffer]);
    });
    if(run!==activeRun)throw new DOMException('分类已取消','AbortError');
-   results.push(summarize(response.scores,response.duration,response.patchCount,response.frameCount,response.backend,index,segment));
+   results.push(summarize(response.scores,response.duration,response.patchCount,response.frameCount,response.backend,index,segment));window.MusicAnalyzerDiagnostics?.log('segment_classification_completed',{index:index+1,backend:response.backend,patchCount:response.patchCount,frameCount:response.frameCount});
   }catch(error){
    if(error.name==='AbortError')throw error;
-   results.push({index:index+1,start:segment.start,end:segment.end,status:'error',error:error.message||String(error)});
+   results.push({index:index+1,start:segment.start,end:segment.end,status:'error',error:error.message||String(error)});window.MusicAnalyzerDiagnostics?.log('segment_classification_failed',{index:index+1,start:segment.start,end:segment.end,name:error.name,message:error.message||String(error),stack:error.stack||null});
   }
   onProgress?.({phase:'finished',index,total:segments.length,segment,result:results[results.length-1]});
  }
@@ -104,6 +109,6 @@ async function analyze({buffer,segments,onProgress}){
   diagnostics:{total:segments.length,completed:results.filter(x=>x.status==='complete').length,failed:results.filter(x=>x.status==='error').length,note:'模型推理在浏览器本地执行；原始分段边界不变；模型激活值未经概率校准。'}
  };
 }
-function cancel(){activeRun++;if(worker)worker.postMessage({type:'cancel'})}
+function cancel(){activeRun++;window.MusicAnalyzerDiagnostics?.log('classification_cancelled',{activeRun});if(worker)worker.postMessage({type:'cancel'})}
 window.SegmentGenreAI={analyze,loadModel,cancel};
 })();
