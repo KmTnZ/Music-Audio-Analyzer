@@ -17,7 +17,7 @@
   <script src="./src/audio-library.js" defer></script>
   <script src="./src/genre-ai-labels.js?v=1" defer></script>
   <script src="./src/segment-genre-ai.js?v=drop-energy-stream-1" defer></script>
-  <script src="./src/app.js?v=deepseek-stream-key-1" defer></script>
+  <script src="./src/app.js?v=deepseek-stream-language-1" defer></script>
 </head>
 <body>
 <a class="skip-link" href="#main-content">跳转到主要内容</a>
@@ -97,6 +97,7 @@
         <div class="notice">音频特征在本地浏览器提取。只有结构化特征会发送给 DeepSeek，不会上传原始音频。API Key 可保存在此浏览器的本机存储中，不会写入分析导出文件；本机存储不是加密保险库，请勿在公用设备上保存。</div>
         <div class="field"><label for="apiKey">DeepSeek API Key</label><input id="apiKey" type="password" placeholder="sk-..." autocomplete="off" spellcheck="false"><div class="button-row"><button id="clearApiKeyBtn" class="button" type="button">清除已保存的 Key</button><span id="apiKeyStatus" class="subtle tiny" role="status">仅保存在此设备的浏览器中</span></div></div>
         <div class="field"><label for="model">模型</label><select id="model"><option value="deepseek-chat">deepseek-chat</option><option value="deepseek-reasoner">deepseek-reasoner</option></select></div>
+        <div class="field"><label for="outputLanguage">报告输出语言</label><select id="outputLanguage"><option value="en" selected>English (En)</option><option value="zh">简体中文 (Zh)</option><option value="custom">自定义语言</option></select><input id="customOutputLanguage" type="text" placeholder="例如：日本語、한국어、Français" autocomplete="off" spellcheck="false" hidden><p class="subtle tiny">选择报告正文使用的语言；自定义时请填写语言名称。</p></div>
         <div class="field"><label for="focus">额外分析重点（可选）</label><textarea id="focus" rows="4" placeholder="例如：重点判断 Drop 起点、Drop 内部 switch，以及 bass 音色设计"></textarea></div>
         <button id="aiBtn" class="button button-primary full-width" disabled>生成 AI 深度报告</button>
         <p id="aiStatus" class="status-line" role="status" aria-live="polite"></p>
