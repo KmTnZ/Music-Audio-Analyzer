@@ -1,267 +1,109 @@
 (() => {
-  'use strict';
-
-  const MAX_CLIP_SECONDS = 180;
-  const SAMPLE_RATE = 16000;
-  const GENRE_GUIDANCE = [
-    'Electronic / Dance',
-    'Bass Music',
-    'Dubstep',
-    'Riddim',
-    'Brostep',
-    'Melodic Dubstep',
-    'Color Bass',
-    'Tearout',
-    'Future Bass',
-    'Drum & Bass',
-    'Jungle',
-    'UK Garage / 2-Step',
-    'Bass House',
-    'Electro House',
-    'Progressive House',
-    'Tech House',
-    'Trance',
-    'Hardstyle',
-    'Hardcore',
-    'Trap / EDM Trap',
-    'Glitch Hop',
-    'Midtempo Bass',
-    'Ambient / Downtempo',
-    'Other',
-    'Unknown / insufficient evidence'
-  ];
-
-  function clamp(value, min, max) {
-    return Math.max(min, Math.min(max, value));
+'use strict';
+const SAMPLE_RATE=16000,MIN_SECONDS=1.5,MAX_SECONDS=240,WORKER_PATH='./src/segment-genre-worker.js';
+const MODEL_ID='MTG Discogs-EffNet · 400 styles';
+let worker=null,ready=null,pending=new Map(),nextId=1,activeRun=0;
+function getWorker(){
+ if(worker)return worker;
+ worker=new Worker(WORKER_PATH);
+ worker.onmessage=event=>{
+  const d=event.data||{};
+  if(d.type==='ready'){if(ready){ready.resolve(d);ready=null}return}
+  if(d.type==='status'){if(ready?.onStatus)ready.onStatus(d);for(const p of pending.values())p.onProgress?.({phase:d.stage,message:d.message});return}
+  if(d.type==='fatal'){const e=new Error(d.error||'模型初始化失败');if(ready){ready.reject(e);ready=null}for(const [id,p]of pending){p.reject(e);pending.delete(id)}return}
+  if(d.type==='patch-progress'){const p=pending.get(d.requestId);p?.onProgress?.({phase:'inference',done:d.done,total:d.total});return}
+  if(d.type==='result'||d.type==='cancelled'){
+   const p=pending.get(d.requestId);if(!p)return;pending.delete(d.requestId);
+   if(d.type==='cancelled')p.reject(new DOMException('分类已取消','AbortError'));
+   else if(d.error)p.reject(new Error(d.error));else p.resolve(d);
   }
-
-  function normalizeEndpoint(value) {
-    const raw = String(value || '').trim();
-    if (!raw) throw new Error('请填写 MOSS-Music 推理服务地址');
-    const url = new URL(raw);
-    if (!['http:', 'https:'].includes(url.protocol)) throw new Error('服务地址必须使用 HTTP 或 HTTPS');
-    if (url.pathname === '/' || !url.pathname) url.pathname = '/v1/chat/completions';
-    return url.toString();
+ };
+ worker.onerror=e=>{
+  const error=new Error(e.message||'本地模型 Worker 发生错误');
+  if(ready){ready.reject(error);ready=null}
+  for(const [id,p]of pending){p.reject(error);pending.delete(id)}
+ };
+ return worker;
+}
+function loadModel(onStatus){
+ const w=getWorker();
+ if(ready){if(onStatus)ready.onStatus=onStatus;return ready.promise}
+ let resolve,reject;
+ const promise=new Promise((a,b)=>{resolve=a;reject=b});
+ ready={promise,resolve,reject,onStatus};
+ w.postMessage({type:'init'});
+ return promise;
+}
+async function extractSegment(buffer,start,end){
+ const rate=buffer.sampleRate;
+ const first=Math.max(0,Math.min(buffer.length,Math.floor(start*rate)));
+ const last=Math.max(first,Math.min(buffer.length,Math.ceil(end*rate)));
+ const length=last-first;
+ if(!length)throw new Error('分段没有可用音频样本');
+ const duration=length/rate;
+ if(duration<MIN_SECONDS)throw new Error('片段短于 '+MIN_SECONDS+' 秒，模型证据不足');
+ if(duration>MAX_SECONDS)throw new Error('片段超过 '+MAX_SECONDS+' 秒的单次处理上限');
+ const Offline=window.OfflineAudioContext||window.webkitOfflineAudioContext;
+ if(!Offline)throw new Error('当前浏览器不支持 OfflineAudioContext');
+ const context=new Offline(1,Math.ceil(duration*SAMPLE_RATE),SAMPLE_RATE);
+ const mono=context.createBuffer(1,length,rate),data=mono.getChannelData(0);
+ const channels=Array.from({length:buffer.numberOfChannels||1},(_,i)=>buffer.getChannelData(i));
+ for(let i=0;i<length;i++){let sum=0;for(const channel of channels)sum+=channel[first+i]||0;data[i]=sum/channels.length}
+ const source=context.createBufferSource();source.buffer=mono;source.connect(context.destination);source.start(0);
+ const rendered=await context.startRendering();
+ return new Float32Array(rendered.getChannelData(0));
+}
+function summarize(scores,duration,patchCount,frameCount,backend,index,segment){
+ const labels=window.SegmentGenreLabels||[];
+ const ranked=Array.from(scores,(score,i)=>({label:labels[i]||('Class '+(i+1)),score:Number(score)||0})).sort((a,b)=>b.score-a.score);
+ const top=ranked.slice(0,6);
+ const electronic=ranked.filter(x=>x.label.startsWith('Electronic---')).slice(0,6);
+ const primary=top[0]&&top[0].score>=.08?top[0]:null;
+ const margin=top.length>1?top[0].score-top[1].score:0;
+ return{
+  index:index+1,start:Number(segment.start),end:Number(segment.end),duration,status:'complete',
+  primaryGenre:primary?primary.label.replace('---',' · '):'Unknown / insufficient evidence',
+  topGenres:top.map(x=>({label:x.label.replace('---',' · '),score:x.score})),
+  electronicStyles:electronic.map(x=>({label:x.label.replace('Electronic---',''),score:x.score})),
+  maxScore:top[0]?.score??0,margin,patchCount,frameCount,backend,
+  needsReview:duration<5||!primary||margin<.025,
+  note:'模型分数是多标签模型的激活值，不是经过校准的概率。Discogs taxonomy 不包含 Riddim、Tearout、Color Bass 等全部细分流派。'
+ };
+}
+async function analyze({buffer,segments,onProgress}){
+ if(!buffer||!Array.isArray(segments)||!segments.length)throw new Error('缺少音频或有效分段');
+ const run=++activeRun,w=getWorker();
+ onProgress?.({phase:'loading',message:'首次使用需下载约 45.5 MB 模型权重；之后可使用浏览器缓存。'});
+ await loadModel(d=>onProgress?.({phase:'loading',message:d.message}));
+ if(run!==activeRun)throw new DOMException('分类已取消','AbortError');
+ const results=[];
+ for(let index=0;index<segments.length;index++){
+  if(run!==activeRun)throw new DOMException('分类已取消','AbortError');
+  const segment=segments[index];
+  onProgress?.({phase:'segment',index,total:segments.length,segment,message:'正在提取第 '+(index+1)+' / '+segments.length+' 段音频…'});
+  try{
+   const samples=await extractSegment(buffer,Number(segment.start),Number(segment.end));
+   const requestId=nextId++;
+   const response=await new Promise((resolve,reject)=>{
+    pending.set(requestId,{resolve,reject,onProgress:event=>{
+     if(run===activeRun)onProgress?.({...event,index,total:segments.length,segment});
+    }});
+    w.postMessage({type:'classify',requestId,samples,duration:Number(segment.end)-Number(segment.start)},[samples.buffer]);
+   });
+   if(run!==activeRun)throw new DOMException('分类已取消','AbortError');
+   results.push(summarize(response.scores,response.duration,response.patchCount,response.frameCount,response.backend,index,segment));
+  }catch(error){
+   if(error.name==='AbortError')throw error;
+   results.push({index:index+1,start:segment.start,end:segment.end,status:'error',error:error.message||String(error)});
   }
-
-  async function encodeWav(buffer, start, end) {
-    const sourceRate = buffer.sampleRate;
-    const first = clamp(Math.floor(start * sourceRate), 0, buffer.length);
-    const last = clamp(Math.ceil(end * sourceRate), first, buffer.length);
-    const sourceLength = last - first;
-    if (!sourceLength) throw new Error('片段没有可提取的音频样本');
-    const duration = sourceLength / sourceRate;
-    if (duration > MAX_CLIP_SECONDS) {
-      throw new Error('该片段长达 ' + duration.toFixed(1) + ' 秒，超过单次模型请求上限 ' + MAX_CLIP_SECONDS + ' 秒。当前不会擅自二次切分，以免改变原分段语义。');
-    }
-
-    const channelData = Array.from({ length: buffer.numberOfChannels || 1 }, (_, index) => buffer.getChannelData(index));
-    const outputLength = Math.max(1, Math.floor(duration * SAMPLE_RATE));
-    let samples;
-
-    // Prefer the browser's offline audio resampler: unlike linear interpolation,
-    // it applies proper sample-rate conversion filtering before reducing to 16 kHz.
-    if (typeof OfflineAudioContext !== 'undefined') {
-      const offline = new OfflineAudioContext(1, outputLength, SAMPLE_RATE);
-      const mono = offline.createBuffer(1, sourceLength, sourceRate);
-      const monoData = mono.getChannelData(0);
-      for (let i = 0; i < sourceLength; i++) {
-        let sum = 0;
-        for (const channel of channelData) sum += channel[first + i] || 0;
-        monoData[i] = sum / channelData.length;
-      }
-      const source = offline.createBufferSource();
-      source.buffer = mono;
-      source.connect(offline.destination);
-      source.start(0);
-      const rendered = await offline.startRendering();
-      samples = rendered.getChannelData(0);
-    } else {
-      // Compatibility fallback for browsers without OfflineAudioContext.
-      samples = new Float32Array(outputLength);
-      for (let i = 0; i < outputLength; i++) {
-        const position = i * sourceRate / SAMPLE_RATE;
-        const left = Math.min(sourceLength - 1, Math.floor(position));
-        const right = Math.min(sourceLength - 1, left + 1);
-        const fraction = position - left;
-        let sum = 0;
-        for (const channel of channelData) {
-          const x = channel[first + left] || 0;
-          const y = channel[first + right] || 0;
-          sum += x + (y - x) * fraction;
-        }
-        samples[i] = sum / channelData.length;
-      }
-    }
-
-    const pcm = new Int16Array(outputLength);
-    for (let i = 0; i < outputLength; i++) {
-      const sample = clamp(samples[i] || 0, -1, 1);
-      pcm[i] = Math.round(sample * (sample < 0 ? 32768 : 32767));
-    }
-
-    const wav = new ArrayBuffer(44 + pcm.length * 2);
-    const view = new DataView(wav);
-    const write = (offset, text) => { for (let i = 0; i < text.length; i++) view.setUint8(offset + i, text.charCodeAt(i)); };
-    write(0, 'RIFF');
-    view.setUint32(4, 36 + pcm.length * 2, true);
-    write(8, 'WAVE');
-    write(12, 'fmt ');
-    view.setUint32(16, 16, true);
-    view.setUint16(20, 1, true);
-    view.setUint16(22, 1, true);
-    view.setUint32(24, SAMPLE_RATE, true);
-    view.setUint32(28, SAMPLE_RATE * 2, true);
-    view.setUint16(32, 2, true);
-    view.setUint16(34, 16, true);
-    write(36, 'data');
-    view.setUint32(40, pcm.length * 2, true);
-    for (let i = 0; i < pcm.length; i++) view.setInt16(44 + i * 2, pcm[i], true);
-    return new Blob([wav], { type: 'audio/wav' });
-  }
-
-  function blobToDataUrl(blob) {
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(reader.result);
-      reader.onerror = () => reject(reader.error || new Error('无法读取片段音频'));
-      reader.readAsDataURL(blob);
-    });
-  }
-
-  function parseModelResult(content) {
-    const text = String(content || '').trim();
-    const cleaned = text.replace(/^\`\`\`(?:json)?\s*/i, '').replace(/\s*\`\`\`$/, '');
-    const start = cleaned.indexOf('{');
-    const end = cleaned.lastIndexOf('}');
-    if (start < 0 || end <= start) {
-      return {
-        primaryGenre: 'Unknown / unstructured response',
-        secondaryGenres: [],
-        soundCharacteristics: [],
-        description: text,
-        evidence: [],
-        uncertainty: '模型未按要求返回 JSON；原始回答已保留。',
-        modelConfidence: null,
-        needsReview: true,
-        raw: text
-      };
-    }
-    let data;
-    try { data = JSON.parse(cleaned.slice(start, end + 1)); }
-    catch (_) { throw new Error('模型返回了无法解析的 JSON：' + text.slice(0, 220)); }
-    const confidence = data.model_confidence == null ? NaN : Number(data.model_confidence);
-    return {
-      primaryGenre: String(data.primary_genre || 'Unknown / insufficient evidence').slice(0, 100),
-      secondaryGenres: Array.isArray(data.secondary_genres) ? data.secondary_genres.map(String).slice(0, 6) : [],
-      soundCharacteristics: Array.isArray(data.sound_characteristics) ? data.sound_characteristics.map(String).slice(0, 8) : [],
-      description: String(data.description || '').slice(0, 1600),
-      evidence: Array.isArray(data.evidence) ? data.evidence.map(String).slice(0, 8) : [],
-      uncertainty: String(data.uncertainty || '').slice(0, 800),
-      modelConfidence: Number.isFinite(confidence) ? clamp(confidence, 0, 1) : null,
-      needsReview: data.needs_review !== false,
-      raw: text
-    };
-  }
-
-  async function classifyOne({ buffer, segment, index, endpoint, apiKey, model, signal }) {
-    const clip = await encodeWav(buffer, Number(segment.start), Number(segment.end));
-    const audioDataUrl = await blobToDataUrl(clip);
-    const audioBase64 = audioDataUrl.slice(audioDataUrl.indexOf(',') + 1);
-    const prompt = [
-      'You are an expert electronic music listening analyst. Classify ONLY the supplied audio clip, not the whole song.',
-      'The clip is an already extracted segment from an existing music analysis system. Do not predict, revise, or infer its boundaries.',
-      'Identify the most defensible broad genre and, only when supported by audible evidence, a more specific electronic subgenre.',
-      'Distinguish genre from sound design descriptors. A heavy bass sound alone does not prove Riddim, Tearout, Brostep, or Color Bass.',
-      'Use Unknown / insufficient evidence rather than guessing when the clip is too short, transitional, ambiguous, or lacks defining cues.',
-      'You may consider these genre concepts, but do not force a match: ' + GENRE_GUIDANCE.join('; ') + '.',
-      'Return ONLY one valid JSON object with this exact schema:',
-      '{"primary_genre":"string","secondary_genres":["string"],"sound_characteristics":["string"],"description":"short evidence-grounded explanation","evidence":["audible cue"],"uncertainty":"what cannot be established","model_confidence":0.0,"needs_review":true}',
-      'model_confidence is your own subjective confidence, NOT a calibrated probability. Do not claim benchmark calibration.',
-      'Segment index: ' + (index + 1) + '. Segment duration: ' + (Number(segment.end) - Number(segment.start)).toFixed(2) + ' seconds.'
-    ].join('\n');
-
-    const headers = { 'Content-Type': 'application/json' };
-    if (apiKey) headers.Authorization = 'Bearer ' + apiKey;
-    const response = await fetch(endpoint, {
-      method: 'POST',
-      headers,
-      signal,
-      body: JSON.stringify({
-        model: model || 'default',
-        messages: [{
-          role: 'user',
-          content: [
-            { type: 'input_audio', input_audio: { data: audioBase64, format: 'wav' } },
-            { type: 'text', text: prompt }
-          ]
-        }],
-        max_tokens: 700,
-        temperature: 0.1,
-        separate_reasoning: true
-      })
-    });
-    if (!response.ok) {
-      const detail = (await response.text()).slice(0, 500);
-      throw new Error('模型服务返回 HTTP ' + response.status + (detail ? '：' + detail : ''));
-    }
-    const payload = await response.json();
-    const message = payload?.choices?.[0]?.message;
-    if (!message) throw new Error('模型服务没有返回 choices[0].message');
-    return parseModelResult(message.content || message.reasoning_content || '');
-  }
-
-  async function analyze({ buffer, segments, endpoint, apiKey, model, onProgress }) {
-    if (!buffer || !Array.isArray(segments) || !segments.length) throw new Error('缺少已解码音频或有效分段');
-    const url = normalizeEndpoint(endpoint);
-    const results = [];
-    for (let index = 0; index < segments.length; index++) {
-      const segment = segments[index];
-      if (!Number.isFinite(Number(segment.start)) || !Number.isFinite(Number(segment.end)) ||
-          Number(segment.start) < 0 || Number(segment.end) <= Number(segment.start) ||
-          Number(segment.end) > buffer.duration + 0.05) {
-        results.push({ index: index + 1, status: 'skipped', error: '分段时间范围无效', start: segment.start, end: segment.end });
-        continue;
-      }
-      onProgress?.({ index, total: segments.length, status: 'running', segment });
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 180000);
-      try {
-        const result = await classifyOne({
-          buffer, segment, index, endpoint: url, apiKey, model, signal: controller.signal
-        });
-        results.push({
-          index: index + 1, start: segment.start, end: segment.end,
-          status: 'complete', provider: 'MOSS-Music via SGLang OpenAI-compatible API',
-          model: model || 'default', analyzedAt: new Date().toISOString(), ...result
-        });
-      } catch (error) {
-        results.push({
-          index: index + 1, start: segment.start, end: segment.end,
-          status: 'error',
-          error: error.name === 'AbortError' ? '模型请求超时（180 秒）' : error.message
-        });
-      } finally {
-        clearTimeout(timeout);
-      }
-      onProgress?.({ index, total: segments.length, status: 'finished', segment, result: results[results.length - 1] });
-    }
-    return {
-      version: 'segment-genre-ai-1.0',
-      provider: 'MOSS-Music via SGLang',
-      model: model || 'default',
-      endpoint: url,
-      generatedAt: new Date().toISOString(),
-      results,
-      diagnostics: {
-        total: segments.length,
-        completed: results.filter(item => item.status === 'complete').length,
-        failed: results.filter(item => item.status === 'error').length,
-        skipped: results.filter(item => item.status === 'skipped').length,
-        note: '模型自报 confidence 未经校准；模型结果是辅助判断，不会改变原始分段边界。'
-      }
-    };
-  }
-
-  window.SegmentGenreAI = { analyze, encodeWav, normalizeEndpoint };
+  onProgress?.({phase:'finished',index,total:segments.length,segment,result:results[results.length-1]});
+ }
+ return{
+  version:'discogs-effnet-browser-1.0',provider:'MTG Essentia.js / Discogs-EffNet',
+  model:MODEL_ID,execution:'browser-local',generatedAt:new Date().toISOString(),results,
+  diagnostics:{total:segments.length,completed:results.filter(x=>x.status==='complete').length,failed:results.filter(x=>x.status==='error').length,note:'模型推理在浏览器本地执行；原始分段边界不变；模型激活值未经概率校准。'}
+ };
+}
+function cancel(){activeRun++;if(worker)worker.postMessage({type:'cancel'})}
+window.SegmentGenreAI={analyze,loadModel,cancel};
 })();
