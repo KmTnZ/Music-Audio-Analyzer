@@ -1,6 +1,6 @@
 'use strict';
 const TFJS_URL='https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@3.11.0/dist/tf.min.js';
-const WASM_URL='https://cdn.jsdelivr.net/npm/essentia.js@0.1.3/dist/essentia-wasm.web.min.js';
+const WASM_URL='https://cdn.jsdelivr.net/npm/essentia.js@0.1.3/dist/essentia-wasm.umd.js';
 const ESSENTIA_MODEL_URL='https://cdn.jsdelivr.net/npm/essentia.js@0.1.3/dist/essentia.js-model.umd.js';
 const MODEL_URL='https://cdn.jsdelivr.net/gh/MTG/essentia.js@819c00e8f034dc709e3d330ed8ac9ed37dfdb767/examples/demos/discogs-autotagging/views/src/audio/model-tfjs/model.json';
 let model=null,extractor=null,loading=null,generation=0,classifyQueue=Promise.resolve();
@@ -29,16 +29,16 @@ async function loadRuntime(){debug('runtime_loading_started',{userAgent:self.nav
  ],()=>!!(self.tf&&typeof self.tf.ready==='function'));
  const wasmScriptUrl=loadExternalScript('Essentia WASM',[
   WASM_URL,
-  'https://unpkg.com/essentia.js@0.1.3/dist/essentia-wasm.web.min.js',
-  'https://fastly.jsdelivr.net/npm/essentia.js@0.1.3/dist/essentia-wasm.web.min.js'
- ],()=>typeof self.EssentiaWASM==='function');
+  'https://unpkg.com/essentia.js@0.1.3/dist/essentia-wasm.umd.js',
+  'https://fastly.jsdelivr.net/npm/essentia.js@0.1.3/dist/essentia-wasm.umd.js'
+ ],()=>!!self.Module);
  loadExternalScript('Essentia 模型接口',[
   ESSENTIA_MODEL_URL,
   'https://unpkg.com/essentia.js@0.1.3/dist/essentia.js-model.umd.js',
   'https://fastly.jsdelivr.net/npm/essentia.js@0.1.3/dist/essentia.js-model.umd.js'
  ],()=>!!(self.EssentiaModel&&self.EssentiaModel.TensorflowMusiCNN));
  if(!Array.isArray(self.SegmentGenreLabels))importScripts('./genre-ai-labels.js');
- if(!self.tf||!self.EssentiaModel||typeof self.EssentiaWASM!=='function'||!Array.isArray(self.SegmentGenreLabels))throw new Error('音乐模型运行库未能完整加载：缺少 TensorFlow.js、Essentia WASM、EssentiaModel 或 400 类标签表');
+ if(!self.tf||!self.EssentiaModel||!self.Module||!Array.isArray(self.SegmentGenreLabels))throw new Error('音乐模型运行库未能完整加载：缺少 TensorFlow.js、Essentia WASM Module、EssentiaModel 或 400 类标签表');
  debug('runtime_dependencies_ready',{wasmScriptUrl,tfVersion:self.tf?.version?.tfjs||null,hasEssentiaModel:!!self.EssentiaModel,labels:self.SegmentGenreLabels.length});return wasmScriptUrl;
 }
 async function initialize(){
@@ -46,16 +46,14 @@ async function initialize(){
  if(loading)return loading;
  loading=(async()=>{
   self.postMessage({type:'status',stage:'runtime',message:'正在加载浏览器端推理运行库…'});
-  debug('wasm_factory_initialization_started');const wasmScriptUrl=await loadRuntime();
-  if(!self.Module){
-   self.postMessage({type:'status',stage:'runtime',message:'正在初始化 Essentia WebAssembly…'});
-   self.Module=await self.EssentiaWASM({locateFile:path=>new URL(path,wasmScriptUrl).href});debug('wasm_factory_initialized',{wasmScriptUrl,hasVectorToArray:typeof self.Module?.vectorToArray==='function'});
-  }
+  const wasmScriptUrl=await loadRuntime();
+  self.postMessage({type:'status',stage:'runtime',message:'正在初始化 Essentia WebAssembly…'});
+  debug('wasm_umd_module_ready',{wasmScriptUrl,hasModule:!!self.Module,hasVectorToArray:typeof self.Module?.vectorToArray==='function'});
   try{await tf.setBackend('webgl')}catch(error){debug('webgl_backend_unavailable',{message:error.message||String(error)})}await tf.ready();debug('tensorflow_ready',{backend:tf.getBackend(),version:tf.version?.tfjs||null});
   self.postMessage({type:'status',stage:'model',message:'正在下载并加载 Discogs-EffNet 400 类模型（首次约 45.5 MB）…'});
   model=new EssentiaModel.TensorflowMusiCNN(tf,MODEL_URL,true);
   await model.initialize();debug('genre_model_initialized',{modelUrl:MODEL_URL,labelCount:self.SegmentGenreLabels.length});
-  extractor=new EssentiaModel.EssentiaTFInputExtractor(Module,'musicnn',false);debug('feature_extractor_initialized',{extractor:'musicnn'});
+  extractor=new EssentiaModel.EssentiaTFInputExtractor(self.Module,'musicnn',false);debug('feature_extractor_initialized',{extractor:'musicnn'});
   self.postMessage({type:'ready',backend:tf.getBackend(),labelCount:self.SegmentGenreLabels.length});
  })();
  try{await loading}catch(error){debug('model_initialization_failed',{name:error.name,message:error.message||String(error),stack:error.stack||null});loading=null;model=null;extractor=null;throw error}
