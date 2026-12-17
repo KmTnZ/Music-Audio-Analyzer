@@ -446,6 +446,25 @@ function openSettings(){
  document.body.style.overflow='hidden';
  $('closeSettingsBtn').focus();
 }
+const themePreferenceSelect=$('themePreference');
+const THEME_PREFERENCE_KEY='ma-theme-preference';
+function applyThemePreference(preference,save=false){
+ const selected=['system','light','dark'].includes(preference)?preference:'system';
+ let resolved=selected;
+ if(selected==='system')resolved=window.matchMedia?.('(prefers-color-scheme: dark)').matches?'dark':'light';
+ document.documentElement.dataset.theme=resolved;
+ document.documentElement.dataset.themePreference=selected;
+ if(themePreferenceSelect)themePreferenceSelect.value=selected;
+ const themeColor=document.querySelector('meta[name="theme-color"]');
+ if(themeColor)themeColor.content=resolved==='dark'?'#171615':'#f5f3ee';
+ if(save){try{localStorage.setItem(THEME_PREFERENCE_KEY,selected)}catch(_){}}
+}
+let savedThemePreference='system';
+try{savedThemePreference=localStorage.getItem(THEME_PREFERENCE_KEY)||'system'}catch(_){}
+applyThemePreference(savedThemePreference);
+themePreferenceSelect?.addEventListener('change',()=>applyThemePreference(themePreferenceSelect.value,true));
+const systemThemeQuery=window.matchMedia?.('(prefers-color-scheme: dark)');
+systemThemeQuery?.addEventListener?.('change',()=>{if((document.documentElement.dataset.themePreference||'system')==='system')applyThemePreference('system')});
 $('settingsBtn').addEventListener('click',openSettings);
 $('closeSettingsBtn').addEventListener('click',closeSettings);
 settingsDialog.addEventListener('click',event=>{if(event.target===settingsDialog)closeSettings()});
