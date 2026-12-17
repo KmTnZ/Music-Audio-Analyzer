@@ -343,7 +343,59 @@ $('importBtn').addEventListener('click',()=> $('jsonFile').click());$('jsonFile'
 $('addTrackBtn').addEventListener('click',()=>{if(!state.analysis)return;state.tracks.push({name:state.file.name,bpm:state.analysis.bpm,rms:state.analysis.avgRms,dyn:state.analysis.dynamicRangeDb,onsetDensity:state.analysis.onsetDensity});$('tracklist').innerHTML=state.tracks.map(x=>'<div class="track-row"><span>'+x.name.replace(/[&<>"]/g,'')+'</span><span>'+x.bpm+' BPM</span></div>').join('');$('compareBtn').disabled=state.tracks.length<2});
 $('compareBtn').addEventListener('click',()=>{$('compareReport').textContent=JSON.stringify(state.tracks,null,2)+'\n\nCompare the measured descriptors above; a semantic synthesis model can be connected in a later version.'});
 $('downloadReportBtn').addEventListener('click',()=>{if(state.analysis)download('analysis-report.txt',JSON.stringify({file:state.file.name,summary:{bpm:state.analysis.bpm,duration:state.analysis.duration,averageRms:state.analysis.avgRms,dynamicRangeDb:state.analysis.dynamicRangeDb,onsetDensity:state.analysis.onsetDensity},candidates:state.analysis.segments,fakeDrops:state.analysis.structure?.fakeDrops||[],dropEvolution:state.analysis.structure?.dropEvolution||null,fakeDropSettings:{...state.fakeDropSettings},segmentStyles:state.analysis.segmentStyles||null},null,2),'text/plain')});
-$('aiBtn').addEventListener('click',async()=>{const key=$('apiKey').value.trim();if(!key)return $('aiStatus').textContent='请先填写 DeepSeek API Key';if(!state.analysis)return;$('aiBtn').disabled=true;$('aiStatus').textContent='正在请求 DeepSeek…';try{const payload={duration:state.analysis.duration,bpm:state.analysis.bpm,avgRms:state.analysis.avgRms,dynamicRangeDb:state.analysis.dynamicRangeDb,onsetDensity:state.analysis.onsetDensity,segments:state.analysis.segments,segment_style_profiles:state.analysis.segmentStyles?.segments||[],structure_boundaries:state.analysis.structure?.boundaries||[],segmentation_diagnostics:state.analysis.structure?.diagnostics||{},structure_events:state.analysis.structure?.microEvents||[],fake_drop_events:state.analysis.structure?.fakeDrops||[],drop_evolution:{entries:state.analysis.structure?.dropEvolution?.entries||[],fakeout_sequences:state.analysis.structure?.dropEvolution?.fakeouts||[],diagnostics:state.analysis.structure?.dropEvolution?.diagnostics||{}},events:state.analysis.events.slice(0,60)};const res=await fetch('https://api.deepseek.com/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},body:JSON.stringify({model:$('model').value,temperature:.3,messages:[{role:'system',content:'You are an electronic dance music arrangement analyst. Focus first on accurate time-based segmentation: Intro, Build-up, Pre-drop, Drop, Drop A/B or mid-drop switch, Breakdown, Bridge, Outro. Use supplied multi-feature interval evidence (RMS, Sub-bass, Bass, low-mid, mid, high-mid, air, spectral centroid, flux, flatness, rolloff and zero-crossing rate). Treat Foote-style self-similarity boundaries as candidate evidence; verify full-track coverage and do not invent boundaries from a beat grid. Also use energy trend, phrase alignment and within-Drop spectral changes. Distinguish measured facts from hypotheses. Never equate loudness alone with a Drop. A Drop hypothesis should be supported by multiple cues; a Build-up should show sustained rising tension/activity; a Breakdown should show a meaningful energy/texture release. For fake drops, distinguish a short drop-like tease followed by a clear energy/low-end pullback and a later sustained full-bass return from an ordinary pre-drop break. Use supplied fake_drop_events as candidate evidence, but do not call every brief energy dip a fakeout. Distinguish a filtered/partial tease, a short mini-drop that is cut off, and a two-stage real drop where bass stays present and the groove continues developing. Do not invent exact sound-design techniques, instruments, genre or section labels unsupported by the data. Analyze every supplied segment_style_profile independently: describe its low-end balance, brightness, spectral texture and motion; compare it with the rest of this track; and explicitly say when chroma, harmony or a trained genre model is missing. Treat descriptive acoustic tags as evidence, not proof of Riddim, Color Bass or Melodic Dubstep. Return a concise timecoded table with start/end, best label, confidence (low/medium/high), supporting evidence and uncertainty; then identify likely phrase/transition points and explain any ambiguous boundaries. Treat this browser DSP output as candidate evidence, not ground truth.'},{role:'user',content:'Analyze this electronic track. Focus: '+$('focus').value+'\nMeasured data and heuristic candidates:\n'+JSON.stringify(payload)}]})});if(!res.ok)throw Error('HTTP '+res.status+' — browser CORS or API configuration may block this request');const data=await res.json();$('aiReport').textContent=data.choices?.[0]?.message?.content||'No report returned';$('aiStatus').textContent='报告已生成'}catch(e){$('aiStatus').textContent='请求失败：'+e.message}finally{$('aiBtn').disabled=false}});
+const DEEPSEEK_KEY_STORAGE='musicAnalyzer.deepseekApiKey.v1';
+const apiKeyInput=$('apiKey'),apiKeyStatus=$('apiKeyStatus');
+try{const savedKey=localStorage.getItem(DEEPSEEK_KEY_STORAGE);if(savedKey){apiKeyInput.value=savedKey;apiKeyStatus.textContent='已从此设备恢复上次保存的 Key'}}catch(_){apiKeyStatus.textContent='浏览器存储不可用，本次输入不会跨会话保存'}
+apiKeyInput.addEventListener('change',()=>{
+ const key=apiKeyInput.value.trim();
+ try{if(key){localStorage.setItem(DEEPSEEK_KEY_STORAGE,key);apiKeyStatus.textContent='Key 已保存在此设备'}else{localStorage.removeItem(DEEPSEEK_KEY_STORAGE);apiKeyStatus.textContent='未保存 API Key'}}catch(_){apiKeyStatus.textContent='无法保存：浏览器存储不可用'}
+});
+$('clearApiKeyBtn').addEventListener('click',()=>{
+ apiKeyInput.value='';
+ try{localStorage.removeItem(DEEPSEEK_KEY_STORAGE);apiKeyStatus.textContent='已清除本机保存的 Key'}catch(_){apiKeyStatus.textContent='无法访问浏览器存储'}
+});
+$('aiBtn').addEventListener('click',async()=>{
+ const key=apiKeyInput.value.trim();
+ if(!key)return $('aiStatus').textContent='请先填写 DeepSeek API Key';
+ if(!state.analysis)return;
+ try{localStorage.setItem(DEEPSEEK_KEY_STORAGE,key);apiKeyStatus.textContent='Key 已保存在此设备'}catch(_){}
+ $('aiBtn').disabled=true;$('aiStatus').textContent='正在连接 DeepSeek…';
+ $('aiReport').textContent='正在等待模型输出…';
+ try{
+  const payload={duration:state.analysis.duration,bpm:state.analysis.bpm,avgRms:state.analysis.avgRms,dynamicRangeDb:state.analysis.dynamicRangeDb,onsetDensity:state.analysis.onsetDensity,segments:state.analysis.segments,segment_style_profiles:state.analysis.segmentStyles?.segments||[],structure_boundaries:state.analysis.structure?.boundaries||[],segmentation_diagnostics:state.analysis.structure?.diagnostics||{},structure_events:state.analysis.structure?.microEvents||[],fake_drop_events:state.analysis.structure?.fakeDrops||[],drop_evolution:{entries:state.analysis.structure?.dropEvolution?.entries||[],fakeout_sequences:state.analysis.structure?.dropEvolution?.fakeouts||[],diagnostics:state.analysis.structure?.dropEvolution?.diagnostics||{}},events:state.analysis.events.slice(0,60)};
+  const res=await fetch('https://api.deepseek.com/chat/completions',{
+   method:'POST',
+   headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},
+   body:JSON.stringify({model:$('model').value,temperature:.3,stream:true,messages:[
+    {role:'system',content:'You are an electronic dance music arrangement analyst. Focus first on accurate time-based segmentation: Intro, Build-up, Pre-drop, Drop, Drop A/B or mid-drop switch, Breakdown, Bridge, Outro. Use supplied multi-feature interval evidence (RMS, Sub-bass, Bass, low-mid, mid, high-mid, air, spectral centroid, flux, flatness, rolloff and zero-crossing rate). Treat Foote-style self-similarity boundaries as candidate evidence; verify full-track coverage and do not invent boundaries from a beat grid. Also use energy trend, phrase alignment and within-Drop spectral changes. Distinguish measured facts from hypotheses. Never equate loudness alone with a Drop. A Drop hypothesis should be supported by multiple cues; a Build-up should show sustained rising tension/activity; a Breakdown should show a meaningful energy/texture release. For fake drops, distinguish a short drop-like tease followed by a clear energy/low-end pullback and a later sustained full-bass return from an ordinary pre-drop break. Use supplied fake_drop_events as candidate evidence, but do not call every brief energy dip a fakeout. Distinguish a filtered/partial tease, a short mini-drop that is cut off, and a two-stage real drop where bass stays present and the groove continues developing. Do not invent exact sound-design techniques, instruments, genre or section labels unsupported by the data. Analyze every supplied segment_style_profile independently: describe its low-end balance, brightness, spectral texture and motion; compare it with the rest of this track; and explicitly say when chroma, harmony or a trained genre model is missing. Treat descriptive acoustic tags as evidence, not proof of Riddim, Color Bass or Melodic Dubstep. Return a concise timecoded table with start/end, best label, confidence (low/medium/high), supporting evidence and uncertainty; then identify likely phrase/transition points and explain any ambiguous boundaries. Treat this browser DSP output as candidate evidence, not ground truth.'},
+    {role:'user',content:'Analyze this electronic track. Focus: '+$('focus').value+'\\nMeasured data and heuristic candidates:\\n'+JSON.stringify(payload)}
+   ]})
+  });
+  if(!res.ok){let detail='';try{detail=(await res.text()).slice(0,500)}catch(_){}throw Error('HTTP '+res.status+(detail?' — '+detail:''))}
+  if(!res.body)throw Error('浏览器未提供流式响应，请更新浏览器后重试');
+  const reader=res.body.getReader(),decoder=new TextDecoder();
+  let buffer='',report='',received=false,done=false;
+  while(!done){
+   const chunk=await reader.read();done=chunk.done;
+   buffer+=decoder.decode(chunk.value||new Uint8Array(),{stream:!done});
+   const events=buffer.split(/\\r?\\n/);buffer=events.pop()||'';
+   for(const line of events){
+    if(!line.startsWith('data:'))continue;
+    const raw=line.slice(5).trim();if(!raw||raw==='[DONE]')continue;
+    let packet;try{packet=JSON.parse(raw)}catch(_){continue}
+    const delta=packet.choices?.[0]?.delta?.content;
+    if(typeof delta==='string'&&delta){
+     report+=delta;received=true;$('aiReport').textContent=report;
+     $('aiStatus').textContent='DeepSeek 正在流式生成报告…';
+    }
+    if(packet.choices?.[0]?.finish_reason)done=true;
+   }
+  }
+  if(!received)throw Error('模型没有返回可显示的正文内容');
+  $('aiStatus').textContent='报告生成完成';
+ }catch(e){$('aiStatus').textContent='请求失败：'+e.message;if(!$('aiReport').textContent||$('aiReport').textContent==='正在等待模型输出…')$('aiReport').textContent='暂未生成报告'}
+ finally{$('aiBtn').disabled=false}
+});
 ensureProgress();setupPlayheads();updatePlayheads();renderFakeDropControls();$('downloadReportBtn').disabled=true;
 const settingsDialog=$('settingsDialog');
 $('settingsBtn').addEventListener('click',()=>{settingsDialog.classList.add('is-open');$('closeSettingsBtn').focus()});
