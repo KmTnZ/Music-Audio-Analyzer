@@ -353,10 +353,25 @@ document.addEventListener('keydown',event=>{if(event.key==='Escape'&&settingsDia
 const developerToggle=$('developerModeToggle'),developerDetails=$('fakeDropDevDetails');
 const experimentalToggle=$('experimentalFakeDropToggle'),tuningOption=$('fakeDropTuningOption');
 const tuningToggle=$('fakeDropTuningToggle'),tuningDetails=$('fakeDropTuningDetails');
+const genreAiEnabledToggle=$('genreAiEnabledToggle'),genreAiPanel=$('genreAiPanel'),genreAiButton=$('genreAiBtn');
 try{developerToggle.checked=localStorage.getItem(DEVELOPER_MODE_KEY)==='true';experimentalToggle.checked=localStorage.getItem(EXPERIMENTAL_FAKE_DROP_KEY)==='true';tuningToggle.checked=localStorage.getItem(FAKE_DROP_TUNING_VISIBLE_KEY)==='true'}catch(_){}
-function syncDeveloperControls(){developerDetails.hidden=!developerToggle.checked;tuningOption.hidden=!developerToggle.checked||!experimentalToggle.checked;tuningDetails.hidden=!developerToggle.checked||!experimentalToggle.checked||!tuningToggle.checked;if(tuningDetails.hidden)tuningDetails.open=false}
+genreAiEnabledToggle.checked=false;
+function syncDeveloperControls(){
+ developerDetails.hidden=!developerToggle.checked;
+ tuningOption.hidden=!developerToggle.checked||!experimentalToggle.checked;
+ tuningDetails.hidden=!developerToggle.checked||!experimentalToggle.checked||!tuningToggle.checked;
+ if(tuningDetails.hidden)tuningDetails.open=false;
+ const genreAiVisible=developerToggle.checked&&genreAiEnabledToggle.checked;
+ genreAiPanel.hidden=!genreAiVisible;
+ if(genreAiButton)genreAiButton.disabled=!genreAiVisible||!(state.buffer&&state.analysis?.segments?.length);
+}
 syncDeveloperControls();
 developerToggle.addEventListener('change',()=>{try{localStorage.setItem(DEVELOPER_MODE_KEY,String(developerToggle.checked))}catch(_){}syncDeveloperControls()});
+genreAiEnabledToggle.addEventListener('change',()=>{
+ syncDeveloperControls();
+ if(!genreAiEnabledToggle.checked&&window.SegmentGenreAI)window.SegmentGenreAI.cancel();
+ if(!genreAiEnabledToggle.checked&&$('genreAiStatus'))$('genreAiStatus').textContent='本地 AI 风格识别已关闭。';
+});
 experimentalToggle.addEventListener('change',()=>{try{localStorage.setItem(EXPERIMENTAL_FAKE_DROP_KEY,String(experimentalToggle.checked))}catch(_){}syncDeveloperControls();if(state.analysis?.frames?.length){const edm=window.EDMStructure.analyze(state.analysis,state.fakeDropSettings);state.analysis.structure=edm;state.analysis.segments=edm.segments||state.analysis.segments;if(window.SegmentStyle)state.analysis.segmentStyles=window.SegmentStyle.analyze(state.analysis.segments,edm,state.analysis);renderResults(state.analysis)}});
 tuningToggle.addEventListener('change',()=>{try{localStorage.setItem(FAKE_DROP_TUNING_VISIBLE_KEY,String(tuningToggle.checked))}catch(_){}syncDeveloperControls()});
 audio.addEventListener('error',()=>{if(state.file&&audio.error)status('音频播放器暂时无法播放此文件（代码 '+audio.error.code+'），仍可尝试本地分析')});
@@ -447,7 +462,7 @@ if(genreAiButton){
    genreAiDebug('classification_failed',{name:error.name,message:error.message,stack:error.stack||null});
    statusNode.textContent=error.name==='AbortError'?'本地 AI 分类已取消':'本地 AI 分类失败：'+error.message;
   }finally{
-   genreAiButton.disabled=!(state.buffer&&state.analysis?.segments?.length);
+   genreAiButton.disabled=!(developerToggle.checked&&genreAiEnabledToggle.checked&&state.buffer&&state.analysis?.segments?.length);
    $('engineState').textContent=state.analysis?'分析完成':'等待音频';
   }
  });
