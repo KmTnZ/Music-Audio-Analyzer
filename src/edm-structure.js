@@ -486,11 +486,6 @@
           highEnergy ? 'also elevated against the full-track energy distribution' : 'not dependent on being among the loudest sections in the full track');
         confidence = 0.54 + clamp((localLowRise - 1) * 0.18, 0, 0.10) +
           clamp(localBassRise * 0.35, 0, 0.06) + (highEnergy ? 0.04 : 0);
-      } else if (highEnergy && !bassLed) {
-        type = 'energy'; label = 'High Energy candidate';
-        evidence.push('upper-range relative energy', 'high energy without a clear bass-led Drop signature');
-        if (flux >= fluxMedian) evidence.push('sustained spectral activity');
-        confidence = 0.49 + clamp((energy - q65) / energySpread * 0.10, 0, 0.15);
       } else if (lowEnergy) {
         type = 'break'; label = 'Breakdown candidate';
         evidence.push('lower-quartile relative energy', bassRatio < bassMedian ? 'reduced bass proportion' : 'low overall energy');
@@ -508,8 +503,13 @@
         type = 'break'; label = 'Energy release / transition candidate';
         evidence.push('sustained energy decline');
         confidence = 0.43 + clamp((-trend) * 0.06, 0, 0.15);
+      } else if (highEnergy) {
+        type = 'energy'; label = 'High Energy candidate';
+        evidence.push('upper-range relative energy', 'high energy without a clear bass-led Drop signature');
+        if (flux >= fluxMedian) evidence.push('sustained spectral activity');
+        confidence = 0.49 + clamp((energy - q65) / energySpread * 0.10, 0, 0.15);
       } else {
-        evidence.push(highEnergy ? 'high energy without a clear bass-led signature' : 'comparatively stable acoustic profile');
+        evidence.push('comparatively stable acoustic profile');
       }
 
       const boundary = selectedBoundaries.find(b => b.index === startIndex);
