@@ -301,3 +301,5 @@ body{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
 .timeline .segment.provisional{opacity:.9;transition:opacity .12s ease}
 #energy{position:relative}
 @media(prefers-reduced-motion:reduce){.timeline .segment.provisional{transition:none}}
+
+.structure-boundary-marker.rejected{width:2px;background:#65728b;opacity:.58;box-shadow:none}
