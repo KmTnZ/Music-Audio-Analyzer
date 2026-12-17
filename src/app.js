@@ -87,6 +87,10 @@ function ensureProgress(){
 function progress(p,title,detail,stage){ensureProgress();$('analysisProgress').classList.remove('hidden');$('progressPercent').textContent=Math.round(p)+'%';$('progressFill').style.width=p+'%';$('progressTitle').textContent=title;$('progressDetail').textContent=detail;$('progressStage').textContent=stage||title}
 function hideProgress(){if($('analysisProgress'))$('analysisProgress').classList.add('hidden')}
 function resetAnalysisDisplay(){
+ if(window.SegmentGenreAI)window.SegmentGenreAI.cancel();
+ if($('genreAiResults'))$('genreAiResults').innerHTML='<p class="empty-hint">AI 识别结果会按原始分段顺序显示在这里。</p>';
+ if($('genreAiStatus'))$('genreAiStatus').textContent='载入并完成音频分析后可用。首次运行需要下载模型。';
+ if($('genreAiBtn'))$('genreAiBtn').disabled=true;
  $('tempo').textContent='—';$('tempoConfidence').textContent='BPM estimate';$('durationMetric').textContent='—';$('rms').textContent='—';$('dyn').textContent='—';
  $('timeline').innerHTML='<span class="empty-hint">分析后按 Intro / Build-up / Drop / Breakdown 等结构连续覆盖全曲</span>';
  $('events').textContent='尚未分析';$('segmentStyles').textContent='分析音频后生成每一段的独立画像';$('aiReport').textContent='先载入并分析音频，再生成 AI 报告';$('aiStatus').textContent='';
@@ -242,6 +246,7 @@ function resetFakeDropSettings(){state.fakeDropSettings={...DEFAULT_FAKE_DROP_SE
 function exportFakeDropSettings(){const payload={schema:'music-analyzer.fake-drop-settings',version:1,exportedAt:new Date().toISOString(),settings:{...state.fakeDropSettings}};const json=JSON.stringify(payload,null,2);if(navigator.clipboard?.writeText){navigator.clipboard.writeText(json).then(()=>$('fakeDropTuningStatus').textContent='JSON 已复制到剪贴板').catch(()=>download('fake-drop-settings.json',json,'application/json'))}else download('fake-drop-settings.json',json,'application/json')}
 async function loadFile(file,options={}) {
  if(!file)return;
+ if(window.SegmentGenreAI)window.SegmentGenreAI.cancel();
  const token=++state.loadToken;
  state.cancel=true;
  if(state.analysisPromise)await state.analysisPromise;
@@ -359,46 +364,56 @@ function renderGenreAIResults(report){
   const card=document.createElement('article');card.className='genre-ai-result';
   const head=document.createElement('div');head.className='genre-ai-result-head';
   const title=document.createElement('strong');title.textContent='Part '+item.index+' · '+fmt(item.start)+'–'+fmt(item.end);
-  const stateLabel=document.createElement('span');stateLabel.className='genre-ai-state';stateLabel.textContent=item.status==='complete'?'已完成':item.status==='skipped'?'已跳过':'失败';
+  const stateLabel=document.createElement('span');stateLabel.className='genre-ai-state';stateLabel.textContent=item.status==='complete'?'已完成':item.status==='skipped'?'证据不足':'失败';
   head.append(title,stateLabel);card.appendChild(head);
   if(item.status==='complete'){
    const genre=document.createElement('h3');genre.className='genre-ai-primary';genre.textContent=item.primaryGenre;card.appendChild(genre);
-   const tags=document.createElement('div');tags.className='genre-ai-tags';
-   [...(item.secondaryGenres||[]),...(item.soundCharacteristics||[])].forEach(value=>{const tag=document.createElement('span');tag.textContent=value;tags.appendChild(tag)});
-   card.appendChild(tags);
-   const description=document.createElement('p');description.textContent=item.description||'模型没有提供解释';card.appendChild(description);
-   if(item.evidence?.length){const evidence=document.createElement('p');evidence.className='genre-ai-muted';evidence.textContent='依据：'+item.evidence.join('；');card.appendChild(evidence)}
-   if(item.uncertainty){const uncertainty=document.createElement('p');uncertainty.className='genre-ai-muted';uncertainty.textContent='不确定性：'+item.uncertainty;card.appendChild(uncertainty)}
-   const confidence=document.createElement('p');confidence.className='genre-ai-muted';confidence.textContent='模型自报信心：'+(item.modelConfidence===null?'未提供':Math.round(item.modelConfidence*100)+'%')+' · '+(item.needsReview?'建议人工复核':'模型未标记复核');card.appendChild(confidence);
+   const scoreList=document.createElement('div');scoreList.className='genre-ai-score-list';
+   (item.topGenres||[]).slice(0,5).forEach(tag=>{
+    const row=document.createElement('div');row.className='genre-ai-score-row';
+    const name=document.createElement('span');name.textContent=tag.label;
+    const score=document.createElement('strong');score.textContent=(tag.score*100).toFixed(1);
+    row.append(name,score);scoreList.appendChild(row);
+   });
+   if(scoreList.childElementCount){const heading=document.createElement('p');heading.className='genre-ai-subheading';heading.textContent='Top model tags · score';card.append(heading,scoreList)}
+   if(item.electronicStyles?.length){
+    const sub=document.createElement('div');sub.className='genre-ai-tags';
+    item.electronicStyles.forEach(tag=>{const pill=document.createElement('span');pill.textContent=tag.label+' '+(tag.score*100).toFixed(1);sub.appendChild(pill)});
+    const heading=document.createElement('p');heading.className='genre-ai-subheading';heading.textContent='Electronic style candidates';card.append(heading,sub);
+   }
+   const note=document.createElement('p');note.className='genre-ai-muted';note.textContent=item.note||'模型分数不是校准概率。';card.appendChild(note);
+   const review=document.createElement('p');review.className='genre-ai-muted';review.textContent=item.needsReview?'建议人工复核 · '+item.patchCount+' 个模型窗口':'模型窗口 '+item.patchCount+' 个';card.appendChild(review);
   }else{const error=document.createElement('p');error.textContent=item.error||'未完成';card.appendChild(error)}
   host.appendChild(card);
  });
 }
 const genreAiButton=$('genreAiBtn');
 if(genreAiButton){
- const endpointInput=$('genreAiEndpoint'),modelInput=$('genreAiModel'),keyInput=$('genreAiKey'),statusNode=$('genreAiStatus');
- try{endpointInput.value=localStorage.getItem('music-analyzer.genre-ai.endpoint')||'';modelInput.value=localStorage.getItem('music-analyzer.genre-ai.model')||'default'}catch(_){modelInput.value='default'}
+ const statusNode=$('genreAiStatus');
  genreAiButton.disabled=!(state.buffer&&state.analysis?.segments?.length);
  if(state.analysis?.genreAI)renderGenreAIResults(state.analysis.genreAI);
  genreAiButton.addEventListener('click',async()=>{
-  if(!window.SegmentGenreAI){statusNode.textContent='AI 分类模块未加载，请刷新页面重试';return}
+  if(!window.SegmentGenreAI){statusNode.textContent='本地 AI 模块未加载，请刷新页面重试';return}
   if(!state.buffer||!state.analysis?.segments?.length){statusNode.textContent='请先载入并分析原始音频';return}
-  if(!endpointInput.value.trim()){statusNode.textContent='请先填写模型服务地址';endpointInput.focus();return}
-  genreAiButton.disabled=true;endpointInput.disabled=true;modelInput.disabled=true;keyInput.disabled=true;
-  statusNode.textContent='正在准备片段音频…';$('engineState').textContent='逐段 AI 分类中';
+  genreAiButton.disabled=true;statusNode.textContent='正在初始化本地模型…';$('engineState').textContent='本地 AI 分类中';
   try{
-   try{localStorage.setItem('music-analyzer.genre-ai.endpoint',endpointInput.value.trim());localStorage.setItem('music-analyzer.genre-ai.model',modelInput.value.trim())}catch(_){}
    const report=await window.SegmentGenreAI.analyze({
     buffer:state.buffer,segments:state.analysis.segments,
-    endpoint:endpointInput.value,apiKey:keyInput.value,model:modelInput.value,
-    onProgress:event=>{statusNode.textContent='正在识别第 '+(event.index+1)+' / '+event.total+' 段 · '+fmt(event.segment.start)+'–'+fmt(event.segment.end)}
+    onProgress:event=>{
+     if(event.phase==='loading')statusNode.textContent=event.message||'正在加载本地模型…';
+     else if(event.phase==='segment')statusNode.textContent='正在识别第 '+(event.index+1)+' / '+event.total+' 段 · '+fmt(event.segment.start)+'–'+fmt(event.segment.end);
+     else if(event.phase==='inference')statusNode.textContent='第 '+(event.index+1)+' / '+event.total+' 段 · 正在运行模型…';
+    }
    });
    state.analysis.genreAI=report;renderGenreAIResults(report);
-   statusNode.textContent='识别完成：成功 '+report.diagnostics.completed+' 段，失败 '+report.diagnostics.failed+' 段，跳过 '+report.diagnostics.skipped+' 段。原始分段未被修改。';
-  }catch(error){statusNode.textContent='识别失败：'+error.message}
-  finally{genreAiButton.disabled=!state.buffer;endpointInput.disabled=false;modelInput.disabled=false;keyInput.disabled=false;$('engineState').textContent='分析完成'}
+   statusNode.textContent='本地识别完成：成功 '+report.diagnostics.completed+' 段，失败 '+report.diagnostics.failed+' 段。原始分段边界未修改。';
+  }catch(error){
+   statusNode.textContent=error.name==='AbortError'?'本地 AI 分类已取消':'本地 AI 分类失败：'+error.message;
+  }finally{
+   genreAiButton.disabled=!(state.buffer&&state.analysis?.segments?.length);
+   $('engineState').textContent=state.analysis?'分析完成':'等待音频';
+  }
  });
 }
-
 refreshLibrary();
 })();
