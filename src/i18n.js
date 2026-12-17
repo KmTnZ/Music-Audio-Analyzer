@@ -1,6 +1,23 @@
 (()=>{'use strict';
 const KEY='music-analyzer.locale.v1';
 const pairs=[
+['内部频谱 / 音色切换候选','Internal spectral / timbral switch candidate'],
+['持续处于高能量区间','Sustained high-energy section'],
+['低 / 中 / 高频比例出现联合变化','Low, mid, and high frequency proportions change together'],
+['转场候选','Transition candidate'],
+['前段呈持续上升或铺垫特征','The preceding section shows a sustained rise or build-up'],
+['后段出现低频主导的高能量状态','The following section enters a bass-led, high-energy state'],
+['对比切换候选','Contrast switch candidate'],
+['切换前后都呈高能量段落特征','Both sides of the switch show high-energy characteristics'],
+['低频与高频比例出现明显对比','Bass and high-frequency proportions show a clear contrast'],
+['音乐模型运行库未能完整加载：缺少 TensorFlow.js、Essentia WASM Module、EssentiaModel 或 400 类标签表','The music model runtime did not load completely: TensorFlow.js, Essentia WASM Module, EssentiaModel, or the 400-class label map is missing'],
+['正在加载浏览器端推理运行库…','Loading the browser inference runtime…'],
+['正在初始化 Essentia WebAssembly…','Initializing Essentia WebAssembly…'],
+['正在下载并加载 Discogs-EffNet 400 类模型（首次约 45.5 MB）…','Downloading and loading the 400-class Discogs-EffNet model (about 45.5 MB on first use)…'],
+['模型没有返回有效的 400 类预测结果','The model returned no valid 400-class predictions'],
+['片段过短，无法提取可靠的音乐特征','The segment is too short to extract reliable musical features'],
+['正在提取音乐频谱特征…','Extracting musical spectral features…'],
+['片段可用音频帧不足','The segment does not contain enough usable audio frames'],
 ['最低置信阈值','Minimum Confidence Threshold'],
 ['越高越保守，减少误报','Higher values are more conservative and reduce false positives'],
 ['攻击能量门槛','Attack Energy Threshold'],
