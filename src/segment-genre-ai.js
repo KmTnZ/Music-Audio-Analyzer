@@ -1,6 +1,6 @@
 (() => {
 'use strict';
-const SAMPLE_RATE=16000,MIN_SECONDS=1.5,MAX_SECONDS=240,WORKER_PATH='./src/segment-genre-worker.js';
+const SAMPLE_RATE=16000,MIN_SECONDS=1.5,MAX_SECONDS=240,WORKER_PATH='./src/segment-genre-worker.js?v=7ada1e4';
 const MODEL_ID='MTG Discogs-EffNet · 400 styles';
 let worker=null,ready=null,pending=new Map(),nextId=1,activeRun=0;
 function getWorker(){
