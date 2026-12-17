@@ -448,7 +448,7 @@ $('closeSettingsBtn').addEventListener('click',closeSettings);
 settingsDialog.addEventListener('click',event=>{if(event.target===settingsDialog)closeSettings()});
 settingsDialog.addEventListener('keydown',event=>{
  if(event.key!=='Tab')return;
- const focusable=[...settingsDialog.querySelectorAll('button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[href],[tabindex]:not([tabindex="-1"])')].filter(node=>!node.hidden&&node.getAttribute('aria-hidden')!=='true');
+ const focusable=[...settingsDialog.querySelectorAll('button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[href],[tabindex]:not([tabindex="-1"])')].filter(node=>node.getClientRects().length>0&&node.getAttribute('aria-hidden')!=='true');
  if(!focusable.length){event.preventDefault();settingsDialog.focus();return}
  const first=focusable[0],last=focusable[focusable.length-1];
  if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus()}
