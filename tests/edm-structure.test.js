@@ -54,18 +54,19 @@ function verifyCoverage(result, duration) {
   assert.ok(Math.abs(result.diagnostics.coverage - duration) < 1e-3, 'coverage sum should equal duration');
 }
 
-const flatResult = engine.analyze(flat);
+async function runStructureTests(){
+const flatResult = await engine.analyze(flat);
 verifyCoverage(flatResult, flat.duration);
 assert.equal(flatResult.segments.length, 1, 'stable audio should not be fragmented by synthetic grid cuts');
 assert.equal(flatResult.boundaries.length, 0, 'stable audio should not receive artificial boundaries');
 
-const edmResult = engine.analyze(edm);
+const edmResult = await engine.analyze(edm);
 verifyCoverage(edmResult, edm.duration);
 
 const abruptDropTrack = makeAnalysis(80, t => t < 24
   ? { rms: 0.12, low: 0.16, mid: 0.28, high: 0.18, sub: 0.015, bass: 0.025, lowMid: 0.12, highMid: 0.12, air: 0.05, centroid: 2400, flux: 0.008, flatness: 0.06, rolloff: 0.20, zcr: 0.02 }
   : { rms: 0.78, low: 0.86, mid: 0.42, high: 0.30, sub: 0.42, bass: 0.38, lowMid: 0.12, highMid: 0.10, air: 0.04, centroid: 1400, flux: 0.045, flatness: 0.08, rolloff: 0.24, zcr: 0.025 });
-const abruptDropResult = engine.analyze(abruptDropTrack);
+const abruptDropResult = await engine.analyze(abruptDropTrack);
 assert.ok(abruptDropResult.dropEvolution.entries.some(x => x.type === 'sustained_drop_entry_candidate'),
   'the integration should expose a sustained abrupt Drop entry');
 assert.ok(abruptDropResult.boundaries.some(x => x.type === 'sustained_drop_entry'),
@@ -92,14 +93,14 @@ const legacy = makeAnalysis(90, t => ({
   low: t < 30 ? 0.25 : 0.82, mid: 0.45, high: 0.35,
   centroid: 2200, flux: t > 30 && t < 60 ? 0.04 : 0.01
 }));
-verifyCoverage(engine.analyze(legacy), legacy.duration);
+verifyCoverage(await engine.analyze(legacy), legacy.duration);
 
 const originalFakeDrop = global.window.FakeDrop;
 global.window.FakeDrop = {
   detect() { throw new Error('synthetic Fake Drop failure'); },
   splitSegments(segments) { return segments; }
 };
-const guardedResult = engine.analyze(edm);
+const guardedResult = await engine.analyze(edm);
 verifyCoverage(guardedResult, edm.duration);
 assert.ok(guardedResult.segments.length > 0,
   'a Fake Drop detector error must not erase the full-track segmentation');
@@ -115,3 +116,5 @@ console.log(JSON.stringify({
   edmCoverage: edmResult.diagnostics.coverage,
   edmDuration: edmResult.diagnostics.duration
 }, null, 2));
+}
+runStructureTests().catch(error=>{console.error(error);process.exitCode=1});
