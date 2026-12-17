@@ -303,7 +303,7 @@ async function runAnalysis() {
    }
    if(token!==state.loadToken)return;
    if(window.SegmentStyle){progress(97,'Building segment style profiles','Comparing each section against the full-track acoustic baseline','Segment style analysis');a.segmentStyles=window.SegmentStyle.analyze(a.segments,a.structure,a)}
-   state.analysis=a;renderResults(a);genreAiButton.disabled=false;progress(100,'Analysis complete','Your local feature extraction is ready','Complete');
+   state.analysis=a;renderResults(a);syncDeveloperControls();progress(100,'Analysis complete','Your local feature extraction is ready','Complete');
    $('engineState').textContent=structureWarning?'分析完成 · 分段降级':'分析完成';status('分析完成 · '+a.frameCount.toLocaleString()+' frames processed'+(structureWarning?' · '+structureWarning:''));
    $('downloadReportBtn').disabled=false;
    if(state.libraryId&&window.AudioLibrary)window.AudioLibrary.update(state.libraryId,{duration:a.duration,bpm:a.bpm,segmentCount:a.segments.length,analyzedAt:Date.now()}).then(refreshLibrary).catch(()=>{});
