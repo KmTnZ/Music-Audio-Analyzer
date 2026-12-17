@@ -1,7 +1,7 @@
 'use strict';
 const TFJS_URL='https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@3.11.0/dist/tf.min.js';
-const WASM_URL='https://cdn.jsdelivr.net/npm/essentia.js@0.1.3/dist/essentia-wasm.umd.js';
-const ESSENTIA_MODEL_URL='https://cdn.jsdelivr.net/npm/essentia.js@0.1.3/dist/essentia.js-model.umd.js';
+const WASM_URL='../vendor/essentia/essentia-wasm.umd.js';
+const ESSENTIA_MODEL_URL='../vendor/essentia/essentia.js-model.umd.js';
 const MODEL_URL='https://cdn.jsdelivr.net/gh/MTG/essentia.js@819c00e8f034dc709e3d330ed8ac9ed37dfdb767/examples/demos/discogs-autotagging/views/src/audio/model-tfjs/model.json';
 let model=null,extractor=null,loading=null,generation=0,classifyQueue=Promise.resolve();
 function debug(event,details={}){try{self.postMessage({type:'debug',event,details:{...details,at:new Date().toISOString()}})}catch(_){}}
@@ -29,13 +29,9 @@ async function loadRuntime(){debug('runtime_loading_started',{userAgent:self.nav
  ],()=>!!(self.tf&&typeof self.tf.ready==='function'));
  const wasmScriptUrl=loadExternalScript('Essentia WASM',[
   WASM_URL,
-  'https://unpkg.com/essentia.js@0.1.3/dist/essentia-wasm.umd.js',
-  'https://fastly.jsdelivr.net/npm/essentia.js@0.1.3/dist/essentia-wasm.umd.js'
  ],()=>!!self.Module);
  loadExternalScript('Essentia 模型接口',[
   ESSENTIA_MODEL_URL,
-  'https://unpkg.com/essentia.js@0.1.3/dist/essentia.js-model.umd.js',
-  'https://fastly.jsdelivr.net/npm/essentia.js@0.1.3/dist/essentia.js-model.umd.js'
  ],()=>!!(self.EssentiaModel&&self.EssentiaModel.TensorflowMusiCNN));
  if(!Array.isArray(self.SegmentGenreLabels))importScripts('./genre-ai-labels.js');
  if(!self.tf||!self.EssentiaModel||!self.Module||!Array.isArray(self.SegmentGenreLabels))throw new Error('音乐模型运行库未能完整加载：缺少 TensorFlow.js、Essentia WASM Module、EssentiaModel 或 400 类标签表');
