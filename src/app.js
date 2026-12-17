@@ -92,6 +92,26 @@ async function decode(file){
  const ctx=new Ctx();try{return await ctx.decodeAudioData(await file.arrayBuffer())}finally{ctx.close().catch(()=>{})}
 }
 function drawWave(buffer){const c=$('wave'),ctx=c.getContext('2d'),w=c.width,h=c.height;ctx.clearRect(0,0,w,h);ctx.fillStyle='#0b101a';ctx.fillRect(0,0,w,h);ctx.strokeStyle='#263249';ctx.beginPath();ctx.moveTo(0,h/2);ctx.lineTo(w,h/2);ctx.stroke();const ch=buffer.getChannelData(0),step=Math.max(1,Math.floor(ch.length/w));ctx.strokeStyle='#8b7cff';ctx.lineWidth=1;ctx.beginPath();for(let x=0;x<w;x++){let lo=1,hi=-1;for(let j=0;j<step;j++){const v=ch[x*step+j]||0;if(v<lo)lo=v;if(v>hi)hi=v}ctx.moveTo(x,(1-hi)*h/2);ctx.lineTo(x,(1-lo)*h/2)}ctx.stroke()}
+function renderFrameStream(frames,processed,total){
+ const count=frames.length,visible=frames.slice(-120),host=$('frameStreamRows');
+ $('frameStreamCount').textContent=count.toLocaleString()+' / '+total.toLocaleString()+' frames';
+ $('frameOutputCount').textContent=count.toLocaleString();
+ $('frameVisibleCount').textContent=visible.length.toLocaleString();
+ const recent=frames.slice(-Math.min(120,count));
+ const avg=key=>recent.length?recent.reduce((sum,f)=>sum+(Number(f[key])||0),0)/recent.length:0;
+ $('frameLiveRms').textContent=recent.length?avg('rms').toFixed(4):'—';
+ $('frameLiveBass').textContent=recent.length?(avg('sub')+avg('bass')).toFixed(3):'—';
+ host.innerHTML='';
+ if(!visible.length){const row=document.createElement('tr');const cell=document.createElement('td');cell.colSpan=9;cell.className='empty-hint';cell.textContent='等待第一批帧数据';row.appendChild(cell);host.appendChild(row);return}
+ const firstIndex=count-visible.length;
+ visible.forEach((f,i)=>{
+  const row=document.createElement('tr');
+  const values=[(firstIndex+i+1).toLocaleString(),fmt(f.t),Number(f.rms||0).toFixed(4),Number(f.low||0).toFixed(3),Number(f.mid||0).toFixed(3),Number(f.high||0).toFixed(3),(Number(f.sub||0)+Number(f.bass||0)).toFixed(3),Math.round(f.centroid||0)+' Hz',Number(f.flux||0).toFixed(4)];
+  values.forEach((value,j)=>{const cell=document.createElement('td');cell.textContent=value;if(j===0)cell.className='frame-index';row.appendChild(cell)});
+  host.appendChild(row);
+ });
+ drawEnergy(frames);
+}
 function drawEnergy(frames){const c=$('energy'),ctx=c.getContext('2d'),w=c.width,h=c.height;ctx.clearRect(0,0,w,h);ctx.fillStyle='#0b101a';ctx.fillRect(0,0,w,h);for(let i=1;i<4;i++){ctx.strokeStyle='#222c40';ctx.beginPath();ctx.moveTo(0,h*i/4);ctx.lineTo(w,h*i/4);ctx.stroke()}const series=[['rms','#8b7cff'],['low','#35d6c4'],['mid','#5b9dff'],['high','#ffbd69']];series.forEach(([key,color])=>{ctx.strokeStyle=color;ctx.lineWidth=2;ctx.beginPath();frames.forEach((f,i)=>{const x=i/(frames.length-1||1)*w,y=h-8-clamp(f[key])* (h-16);i?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.stroke()})}
 function seekTo(time){if(!Number.isFinite(audio.duration)||!audio.duration)return;audio.currentTime=clamp(time,0,audio.duration);updatePlayheads()}
 function setupPlayheads(){
@@ -143,7 +163,7 @@ async function analyze(buffer){
   if(state.cancel)throw Error('Analysis cancelled.');
   const end=Math.min(maxFrames,start+batch);
   for(let f=start;f<end;f++){const offset=f*hop;let sum=0,crossings=0,previousSample=0;for(let k=0;k<N;k++){let sample=0,channelPower=0;for(let c=0;c<channels.length;c++){const channelSample=channels[c][offset+k]||0;sample+=channelSample;channelPower+=channelSample*channelSample}sample/=channels.length;fftInput[k]=sample;sum+=channelPower/channels.length;if(k&&((sample>=0)!==(previousSample>=0)))crossings++;previousSample=sample}const rms=Math.sqrt(sum/N);const spec=fftMagnitudes(fftInput);let totalE=0,sub=0,bass=0,lowMid=0,midFine=0,highMid=0,air=0,cent=0,flux=0,logMagnitude=0,cumulative=0,rolloff=0;const chromaPower=new Float64Array(12);for(let b=1;b<spec.length;b++){const hz=b*sr/N,v=spec[b],power=v*v;totalE+=v;cent+=hz*v;logMagnitude+=Math.log(v+1e-9);if(hz<60)sub+=power;else if(hz<150)bass+=power;else if(hz<500)lowMid+=power;else if(hz<2000)midFine+=power;else if(hz<6000)highMid+=power;else air+=power;if(hz>=65&&hz<=5000){const midi=Math.round(69+12*Math.log2(hz/440)),pitchClass=((midi%12)+12)%12;chromaPower[pitchClass]+=power}if(prev)flux+=Math.max(0,v-prev[b])}for(let b=1;b<spec.length;b++){cumulative+=spec[b];if(!rolloff&&cumulative>=totalE*.85)rolloff=b*sr/N}cent=totalE?cent/totalE:0;const chromaTotal=chromaPower.reduce((sum,value)=>sum+value,0),chroma=Array.from(chromaPower,value=>chromaTotal?value/chromaTotal:0);const norm=Math.max(1e-9,Math.sqrt(sub+bass+lowMid+midFine+highMid+air)),flatness=Math.exp(logMagnitude/(spec.length-1))/(totalE/(spec.length-1)+1e-9);const item={t:offset/sr,rms,low:Math.sqrt(sub+bass+lowMid)/norm,mid:Math.sqrt(midFine)/norm,high:Math.sqrt(highMid+air)/norm,sub:Math.sqrt(sub)/norm,bass:Math.sqrt(bass)/norm,lowMid:Math.sqrt(lowMid)/norm,highMid:Math.sqrt(highMid)/norm,air:Math.sqrt(air)/norm,centroid:cent,flux:prev?flux/(totalE+1e-9):0,flatness,rolloff:rolloff/(sr/2),zcr:crossings/(N-1),chroma};frames.push(item);prev=spec;rmsSum+=rms;rmsMin=Math.min(rmsMin,rms);rmsMax=Math.max(rmsMax,rms);if(item.flux>0)peaks.push(item.t)}
-  progress(8+start/maxFrames*66,'Extracting acoustic features',`Processing frame ${end.toLocaleString()} of ${maxFrames.toLocaleString()}`,'RMS · spectrum · frequency bands');await yieldUI();
+  renderFrameStream(frames,end,maxFrames);progress(8+end/maxFrames*66,'Extracting acoustic features',`Processing frame ${end.toLocaleString()} of ${maxFrames.toLocaleString()} · ${frames.length.toLocaleString()} frame records visible`,'RMS · spectrum · frequency bands');await yieldUI();
  }
  progress(78,'Estimating tempo and events','Finding onset intervals and rhythmic repetition','Rhythm analysis');await yieldUI();
  const fluxValues=frames.map(f=>f.flux),ordered=[...fluxValues].sort((a,b)=>a-b),median=ordered[Math.floor(ordered.length*.5)]||0,mad=[...fluxValues].map(v=>Math.abs(v-median)).sort((a,b)=>a-b)[Math.floor(ordered.length*.5)]||0;
