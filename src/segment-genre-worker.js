@@ -19,7 +19,7 @@ function loadExternalScript(name,urls,isReady){
  throw new Error(name+'加载失败。已尝试多个 CDN：'+failures.join('；')+'。请检查当前网络是否能访问公共 CDN，然后重试。');
 }
 async function loadRuntime(){
- if(self.tf&&self.EssentiaModel&&self.Module&&Array.isArray(self.SegmentGenreLabels))return;
+ if(self.tf&&self.EssentiaModel&&(self.EssentiaWASM||self.Module)&&Array.isArray(self.SegmentGenreLabels))return;
  self.postMessage({type:'status',stage:'runtime',message:'正在加载推理运行库（自动尝试备用 CDN）…'});
  loadExternalScript('TensorFlow.js',[
   TFJS_URL,
@@ -29,14 +29,15 @@ async function loadRuntime(){
   WASM_URL,
   'https://unpkg.com/essentia.js@0.1.3/dist/essentia-wasm.umd.js',
   'https://fastly.jsdelivr.net/npm/essentia.js@0.1.3/dist/essentia-wasm.umd.js'
- ],()=>!!self.Module);
+ ],()=>!!(self.EssentiaWASM||self.Module));
+ if(!self.Module&&self.EssentiaWASM)self.Module=self.EssentiaWASM;
  loadExternalScript('Essentia 模型接口',[
   ESSENTIA_MODEL_URL,
   'https://unpkg.com/essentia.js@0.1.3/dist/essentia.js-model.umd.js',
   'https://fastly.jsdelivr.net/npm/essentia.js@0.1.3/dist/essentia.js-model.umd.js'
  ],()=>!!(self.EssentiaModel&&self.EssentiaModel.TensorflowMusiCNN));
  if(!Array.isArray(self.SegmentGenreLabels))importScripts('./genre-ai-labels.js');
- if(!self.tf||!self.EssentiaModel||!self.Module||!Array.isArray(self.SegmentGenreLabels))throw new Error('音乐模型运行库未能完整加载：缺少 TensorFlow.js、Essentia WASM、EssentiaModel 或 400 类标签表');
+ if(!self.tf||!self.EssentiaModel||!(self.EssentiaWASM||self.Module)||!Array.isArray(self.SegmentGenreLabels))throw new Error('音乐模型运行库未能完整加载：缺少 TensorFlow.js、Essentia WASM、EssentiaModel 或 400 类标签表');
 }
 async function initialize(){
  if(model&&extractor)return;
