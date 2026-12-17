@@ -343,6 +343,28 @@ $('importBtn').addEventListener('click',()=> $('jsonFile').click());$('jsonFile'
 $('addTrackBtn').addEventListener('click',()=>{if(!state.analysis)return;state.tracks.push({name:state.file.name,bpm:state.analysis.bpm,rms:state.analysis.avgRms,dyn:state.analysis.dynamicRangeDb,onsetDensity:state.analysis.onsetDensity});$('tracklist').innerHTML=state.tracks.map(x=>'<div class="track-row"><span>'+x.name.replace(/[&<>"]/g,'')+'</span><span>'+x.bpm+' BPM</span></div>').join('');$('compareBtn').disabled=state.tracks.length<2});
 $('compareBtn').addEventListener('click',()=>{$('compareReport').textContent=JSON.stringify(state.tracks,null,2)+'\n\nCompare the measured descriptors above; a semantic synthesis model can be connected in a later version.'});
 $('downloadReportBtn').addEventListener('click',()=>{if(state.analysis)download('analysis-report.txt',JSON.stringify({file:state.file.name,summary:{bpm:state.analysis.bpm,duration:state.analysis.duration,averageRms:state.analysis.avgRms,dynamicRangeDb:state.analysis.dynamicRangeDb,onsetDensity:state.analysis.onsetDensity},candidates:state.analysis.segments,fakeDrops:state.analysis.structure?.fakeDrops||[],dropEvolution:state.analysis.structure?.dropEvolution||null,fakeDropSettings:{...state.fakeDropSettings},segmentStyles:state.analysis.segmentStyles||null},null,2),'text/plain')});
+const OUTPUT_LANGUAGE_KEY='musicAnalyzer.deepseekOutputLanguage.v1';
+const CUSTOM_OUTPUT_LANGUAGE_KEY='musicAnalyzer.deepseekCustomOutputLanguage.v1';
+const outputLanguageSelect=$('outputLanguage'),customOutputLanguageInput=$('customOutputLanguage');
+try{
+ const savedLanguage=localStorage.getItem(OUTPUT_LANGUAGE_KEY);
+ if(savedLanguage&&['en','zh','custom'].includes(savedLanguage))outputLanguageSelect.value=savedLanguage;
+ const savedCustomLanguage=localStorage.getItem(CUSTOM_OUTPUT_LANGUAGE_KEY);
+ if(savedCustomLanguage)customOutputLanguageInput.value=savedCustomLanguage;
+}catch(_){}
+const syncCustomOutputLanguage=()=>{
+ const isCustom=outputLanguageSelect.value==='custom';
+ customOutputLanguageInput.hidden=!isCustom;
+ customOutputLanguageInput.setAttribute('aria-hidden',String(!isCustom));
+};
+outputLanguageSelect.addEventListener('change',()=>{
+ syncCustomOutputLanguage();
+ try{localStorage.setItem(OUTPUT_LANGUAGE_KEY,outputLanguageSelect.value)}catch(_){}
+});
+customOutputLanguageInput.addEventListener('input',()=>{
+ try{localStorage.setItem(CUSTOM_OUTPUT_LANGUAGE_KEY,customOutputLanguageInput.value)}catch(_){}
+});
+syncCustomOutputLanguage();
 const DEEPSEEK_KEY_STORAGE='musicAnalyzer.deepseekApiKey.v1';
 const apiKeyInput=$('apiKey'),apiKeyStatus=$('apiKeyStatus');
 try{const savedKey=localStorage.getItem(DEEPSEEK_KEY_STORAGE);if(savedKey){apiKeyInput.value=savedKey;apiKeyStatus.textContent='已从此设备恢复上次保存的 Key'}}catch(_){apiKeyStatus.textContent='浏览器存储不可用，本次输入不会跨会话保存'}
@@ -358,6 +380,13 @@ $('aiBtn').addEventListener('click',async()=>{
  const key=apiKeyInput.value.trim();
  if(!key)return $('aiStatus').textContent='请先填写 DeepSeek API Key';
  if(!state.analysis)return;
+ const selectedOutputLanguage=outputLanguageSelect.value==='custom'?customOutputLanguageInput.value.trim():(outputLanguageSelect.value==='zh'?'Simplified Chinese':'English');
+ if(outputLanguageSelect.value==='custom'&&!selectedOutputLanguage){
+  $('aiStatus').textContent='请填写自定义输出语言';
+  customOutputLanguageInput.focus();
+  return;
+ }
+ const languageInstruction='\\n\\nOUTPUT LANGUAGE REQUIREMENT: Write the entire analysis report in '+selectedOutputLanguage+'. This is mandatory. Do not mix languages except for standard music-production terms, genre names, technical abbreviations, track/section labels where appropriate, and proper nouns. Keep timestamps and numeric values unchanged.';
  try{localStorage.setItem(DEEPSEEK_KEY_STORAGE,key);apiKeyStatus.textContent='Key 已保存在此设备'}catch(_){}
  $('aiBtn').disabled=true;$('aiStatus').textContent='正在连接 DeepSeek…';
  $('aiReport').textContent='正在等待模型输出…';
@@ -367,7 +396,7 @@ $('aiBtn').addEventListener('click',async()=>{
    method:'POST',
    headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},
    body:JSON.stringify({model:$('model').value,temperature:.3,stream:true,messages:[
-    {role:'system',content:'You are an electronic dance music arrangement analyst. Focus first on accurate time-based segmentation: Intro, Build-up, Pre-drop, Drop, Drop A/B or mid-drop switch, Breakdown, Bridge, Outro. Use supplied multi-feature interval evidence (RMS, Sub-bass, Bass, low-mid, mid, high-mid, air, spectral centroid, flux, flatness, rolloff and zero-crossing rate). Treat Foote-style self-similarity boundaries as candidate evidence; verify full-track coverage and do not invent boundaries from a beat grid. Also use energy trend, phrase alignment and within-Drop spectral changes. Distinguish measured facts from hypotheses. Never equate loudness alone with a Drop. A Drop hypothesis should be supported by multiple cues; a Build-up should show sustained rising tension/activity; a Breakdown should show a meaningful energy/texture release. For fake drops, distinguish a short drop-like tease followed by a clear energy/low-end pullback and a later sustained full-bass return from an ordinary pre-drop break. Use supplied fake_drop_events as candidate evidence, but do not call every brief energy dip a fakeout. Distinguish a filtered/partial tease, a short mini-drop that is cut off, and a two-stage real drop where bass stays present and the groove continues developing. Do not invent exact sound-design techniques, instruments, genre or section labels unsupported by the data. Analyze every supplied segment_style_profile independently: describe its low-end balance, brightness, spectral texture and motion; compare it with the rest of this track; and explicitly say when chroma, harmony or a trained genre model is missing. Treat descriptive acoustic tags as evidence, not proof of Riddim, Color Bass or Melodic Dubstep. Return a concise timecoded table with start/end, best label, confidence (low/medium/high), supporting evidence and uncertainty; then identify likely phrase/transition points and explain any ambiguous boundaries. Treat this browser DSP output as candidate evidence, not ground truth.'},
+    {role:'system',content:'You are an electronic dance music arrangement analyst. Focus first on accurate time-based segmentation: Intro, Build-up, Pre-drop, Drop, Drop A/B or mid-drop switch, Breakdown, Bridge, Outro. Use supplied multi-feature interval evidence (RMS, Sub-bass, Bass, low-mid, mid, high-mid, air, spectral centroid, flux, flatness, rolloff and zero-crossing rate). Treat Foote-style self-similarity boundaries as candidate evidence; verify full-track coverage and do not invent boundaries from a beat grid. Also use energy trend, phrase alignment and within-Drop spectral changes. Distinguish measured facts from hypotheses. Never equate loudness alone with a Drop. A Drop hypothesis should be supported by multiple cues; a Build-up should show sustained rising tension/activity; a Breakdown should show a meaningful energy/texture release. For fake drops, distinguish a short drop-like tease followed by a clear energy/low-end pullback and a later sustained full-bass return from an ordinary pre-drop break. Use supplied fake_drop_events as candidate evidence, but do not call every brief energy dip a fakeout. Distinguish a filtered/partial tease, a short mini-drop that is cut off, and a two-stage real drop where bass stays present and the groove continues developing. Do not invent exact sound-design techniques, instruments, genre or section labels unsupported by the data. Analyze every supplied segment_style_profile independently: describe its low-end balance, brightness, spectral texture and motion; compare it with the rest of this track; and explicitly say when chroma, harmony or a trained genre model is missing. Treat descriptive acoustic tags as evidence, not proof of Riddim, Color Bass or Melodic Dubstep. Return a concise timecoded table with start/end, best label, confidence (low/medium/high), supporting evidence and uncertainty; then identify likely phrase/transition points and explain any ambiguous boundaries. Treat this browser DSP output as candidate evidence, not ground truth.'+languageInstruction},
     {role:'user',content:'Analyze this electronic track. Focus: '+$('focus').value+'\nMeasured data and heuristic candidates:\n'+JSON.stringify(payload)}
    ]})
   });
