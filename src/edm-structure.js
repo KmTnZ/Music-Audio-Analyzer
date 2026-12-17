@@ -268,6 +268,34 @@
       });
     }
 
+    // Adaptive recovery: some real tracks have broad / gradual transitions whose
+    // novelty peaks never cross the fixed high-confidence threshold above. When that
+    // happens, recover only clearly prominent local maxima from the track's own score
+    // distribution; perfectly stable material still produces no synthetic cuts.
+    if (!rawPeaks.length) {
+      const adaptiveThreshold = Math.max(0.48, center + spread * 0.72, quantile(combined, 0.90));
+      const upperEvidence = quantile(combined, 0.96);
+      if (upperEvidence >= 0.62) {
+        for (let i = 10; i < n - 10; i++) {
+          const score = combined[i];
+          if (score < adaptiveThreshold || score < combined[i - 1] || score < combined[i + 1]) continue;
+          const evidence = Math.max(n3[i], n6[i], n9[i], local[i]);
+          if (evidence < 0.45) continue;
+          rawPeaks.push({
+            index: i,
+            time: bins[i].t,
+            score,
+            novelty: 0.42 * n3[i] + 0.34 * n6[i] + 0.16 * n9[i],
+            localChange: local[i],
+            rampStart: false,
+            gridAligned: false,
+            strength: clamp(0.32 + (score - adaptiveThreshold) / Math.max(0.5, spread * 1.5), 0.32, 1.15),
+            adaptive: true
+          });
+        }
+      }
+    }
+
     // Non-maximum suppression. Prefer a strong structural change over repeated nearby peaks.
     const minGapSeconds = clamp(bpm > 0 ? (60 / bpm) * 16 : 8, 6, 13);
     const minGapBins = Math.max(3, Math.round(minGapSeconds / binSeconds));
