@@ -86,7 +86,7 @@
         <p class="body-copy">只分析现有分段算法已经确定的片段，不预测或修改边界。每段音频会单独提取并发送到你配置的模型服务。</p>
         <div class="notice">需要一个支持音频输入的 OpenAI-compatible 推理服务（例如部署了 MOSS-Music 的服务端）。GitHub Pages 不托管模型权重。请求会发送片段音频，请只连接你信任的服务。</div>
         <div class="field"><label for="genreAiEndpoint">模型服务地址</label><input id="genreAiEndpoint" type="url" inputmode="url" placeholder="https://your-host/v1/chat/completions" autocomplete="url"></div>
-        <div class="field"><label for="genreAiModel">模型 ID</label><input id="genreAiModel" type="text" value="moss-music" placeholder="服务端注册的模型 ID" autocomplete="off"></div>
+        <div class="field"><label for="genreAiModel">模型 ID</label><input id="genreAiModel" type="text" value="default" placeholder="SGLang 默认模型通常为 default" autocomplete="off"></div>
         <div class="field"><label for="genreAiKey">服务 API Key（如需要）</label><input id="genreAiKey" type="password" placeholder="仅保存在当前页面内存中" autocomplete="off" spellcheck="false"></div>
         <button id="genreAiBtn" class="button button-primary full-width" type="button" disabled>识别每个分段的流派</button>
         <p id="genreAiStatus" class="status-line" role="status" aria-live="polite">载入并完成音频分析后可用；当前不会自动调用外部模型。</p>
