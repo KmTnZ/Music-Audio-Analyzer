@@ -1,6 +1,11 @@
 (()=>{'use strict';
 const KEY='music-analyzer.locale.v1';
 const pairs=[
+['DeepSeek API 密钥','DeepSeek API Key'],
+['05 / 分段流派 AI','05 / SEGMENT GENRE AI'],
+['低频','Low'],
+['中频','Mid'],
+['高频','High'],
 ['工作台','Workspace'],
 ['来源','SOURCE'],
 ['本地音频库','LOCAL AUDIO COLLECTION'],
