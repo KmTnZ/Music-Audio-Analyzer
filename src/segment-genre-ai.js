@@ -166,7 +166,8 @@
 
   async function classifyOne({ buffer, segment, index, endpoint, apiKey, model, signal }) {
     const clip = await encodeWav(buffer, Number(segment.start), Number(segment.end));
-    const audioDataUrl = await blobToDataUrl(clip);\n    const audioBase64 = audioDataUrl.slice(audioDataUrl.indexOf(',') + 1);
+    const audioDataUrl = await blobToDataUrl(clip);
+    const audioBase64 = audioDataUrl.slice(audioDataUrl.indexOf(',') + 1);
     const prompt = [
       'You are an expert electronic music listening analyst. Classify ONLY the supplied audio clip, not the whole song.',
       'The clip is an already extracted segment from an existing music analysis system. Do not predict, revise, or infer its boundaries.',
