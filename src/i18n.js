@@ -1,6 +1,11 @@
 (()=>{'use strict';
 const KEY='music-analyzer.locale.v1';
 const pairs=[
+['启用多曲比较','Enable Multi-track Comparison'],
+['显示多曲比较工作区；默认关闭，不影响单曲分析。','Show the multi-track comparison workspace; off by default and does not affect single-track analysis.'],
+['显示分析边界','Show Analysis Notes'],
+['显示分析说明和 TXT 报告下载区域；默认关闭。','Show analysis notes and the TXT report download area; off by default.'],
+
 ['全曲主节奏兜底','Main groove fallback'],
 ['主节奏段候选','Main groove candidate'],
 ['Intro → Build-up 转场候选','Intro → Build-up transition candidate'],
