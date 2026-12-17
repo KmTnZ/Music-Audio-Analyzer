@@ -369,3 +369,16 @@ canvas{
 @media(forced-colors:active){
   .button,.panel,.metric,.dropzone,.progress-track,.timeline{border:1px solid CanvasText}
 }
+
+/* Segment-level AI genre analysis */
+.genre-ai-panel{min-width:0}
+.genre-ai-results{display:grid;gap:9px;margin-top:14px}
+.genre-ai-result{min-width:0;padding:13px;border:1px solid var(--ma-border);border-radius:12px;background:var(--ma-surface-soft)}
+.genre-ai-result-head{display:flex;justify-content:space-between;align-items:center;gap:10px;color:var(--ma-muted);font-size:10px}
+.genre-ai-state{flex:0 0 auto;padding:4px 7px;border-radius:6px;background:var(--ma-accent-soft);color:var(--ma-accent)}
+.genre-ai-primary{margin:10px 0 8px;color:var(--ma-text);font-size:17px;line-height:1.35;overflow-wrap:anywhere}
+.genre-ai-result>p{margin:7px 0 0;color:var(--ma-text-secondary);font-size:11px;line-height:1.65;overflow-wrap:anywhere}
+.genre-ai-result .genre-ai-muted{color:var(--ma-muted);font-size:10px}
+.genre-ai-tags{display:flex;flex-wrap:wrap;gap:6px}
+.genre-ai-tags span{padding:4px 7px;border:1px solid var(--ma-border);border-radius:6px;color:var(--ma-accent);font-size:10px;overflow-wrap:anywhere}
+@media(max-width:760px){.genre-ai-result{padding:11px}.genre-ai-primary{font-size:16px}}
