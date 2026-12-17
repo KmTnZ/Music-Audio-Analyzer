@@ -107,6 +107,33 @@ assert.match(guardedResult.diagnostics.fakeDropError, /synthetic Fake Drop failu
   'the optional refinement failure should remain diagnosable');
 global.window.FakeDrop = originalFakeDrop;
 
+// Experimental Fake Drop must require both the developer mode and its own opt-in.
+const originalLocalStorage = global.localStorage;
+const originalExperimentalDetector = global.window.FakeDropExperimental;
+let baseDetectorCalls = 0, experimentalDetectorCalls = 0;
+global.window.FakeDrop = {
+  detect() { baseDetectorCalls++; return []; },
+  splitSegments(segments) { return segments; }
+};
+global.window.FakeDropExperimental = {
+  detect() { experimentalDetectorCalls++; return []; },
+  splitSegments(segments) { return segments; }
+};
+const storedSettings = new Map([
+  ['music-analyzer.developer-mode.v1', 'false'],
+  ['music-analyzer.experimental-fake-drop.v1', 'true']
+]);
+global.localStorage = { getItem(key) { return storedSettings.get(key) ?? null; } };
+engine.analyze(flat);
+assert.equal(baseDetectorCalls, 1, 'experimental Fake Drop must stay off when developer mode is disabled');
+assert.equal(experimentalDetectorCalls, 0, 'the experimental detector must not run outside developer mode');
+storedSettings.set('music-analyzer.developer-mode.v1', 'true');
+engine.analyze(flat);
+assert.equal(experimentalDetectorCalls, 1, 'experimental Fake Drop should run after both switches are enabled');
+global.localStorage = originalLocalStorage;
+global.window.FakeDropExperimental = originalExperimentalDetector;
+global.window.FakeDrop = originalFakeDrop;
+
 console.log('EDM structure tests passed');
 console.log(JSON.stringify({
   flatSegments: flatResult.segments.length,
