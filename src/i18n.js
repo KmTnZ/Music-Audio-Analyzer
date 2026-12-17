@@ -43,7 +43,7 @@ const pairs=[
 ['模型来源：MTG Discogs-EffNet / Essentia.js。输出为 400 类标签的模型分数，并非校准概率。其 taxonomy 不覆盖所有 EDM 微流派。模型权重 CC BY-NC-SA 4.0；Essentia.js AGPL-3.0。','Model: MTG Discogs-EffNet / Essentia.js. Outputs are model scores across 400 labels, not calibrated probabilities. Its taxonomy does not cover every EDM subgenre. Model weights: CC BY-NC-SA 4.0; Essentia.js: AGPL-3.0.'],
 ['DeepSeek 综合分析','DeepSeek Analysis'],['音频特征在本地浏览器提取。只有结构化特征会发送给 DeepSeek，不会上传原始音频。API Key 可保存在此浏览器的本机存储中，不会写入分析导出文件；本机存储不是加密保险库，请勿在公用设备上保存。','Audio features are extracted locally in your browser. Only structured features are sent to DeepSeek; the original audio is never uploaded. The API key can be saved in this browser and is excluded from analysis exports. Browser storage is not encrypted; do not save keys on shared devices.'],
 ['DeepSeek API Key','DeepSeek API Key'],['清除已保存的 Key','Clear Saved Key'],['仅保存在此设备的浏览器中','Stored only in this browser on this device'],
-['模型','Model'],['报告输出语言','Report Language'],['自定义语言','Custom language'],['例如：日本語、한국어、Français','e.g. 日本語, 한국어, Français'],
+['模型','Model'],['报告输出语言','Report Language'],['自定义语言','Custom language'],['界面语言','Interface language'],['默认：跟随浏览器语言。不支持或无法获取时使用 English。','Default: follow the browser language. Use English when unavailable or unsupported.'],['自动（浏览器）','Automatic (browser)'],['例如：日本語、한국어、Français','e.g. 日本語, 한국어, Français'],
 ['选择报告正文使用的语言；自定义时请填写语言名称。','Choose the language for the report. For a custom option, enter the language name.'],
 ['额外分析重点（可选）','Additional Analysis Focus (Optional)'],['例如：重点判断 Drop 起点、Drop 内部 switch，以及 bass 音色设计','e.g. Focus on Drop entry points, switches within a Drop, and bass sound design'],
 ['生成 AI 深度报告','Generate AI Analysis'],['分析报告','Analysis Report'],['先载入并分析音频，再生成 AI 报告','Load and analyze audio before generating an AI report'],
@@ -168,7 +168,7 @@ const pairs=[
 ];
 const zhToEn=new Map(pairs),enToZh=new Map(pairs.map(([zh,en])=>[en,zh]));
 const state={locale:'en',manual:false};
-const lastText=new WeakMap(),lastAttr=new WeakMap();
+const sourceText=new WeakMap(),lastText=new WeakMap(),sourceAttr=new WeakMap(),lastAttr=new WeakMap();
 const detect=()=>{try{const lang=String(navigator.language||navigator.languages?.[0]||'').toLowerCase();return lang.startsWith('zh')?'zh':'en'}catch(_){return'en'}};
 const readChoice=()=>{try{return localStorage.getItem(KEY)||'auto'}catch(_){return'auto'}};
 const writeChoice=v=>{try{localStorage.setItem(KEY,v)}catch(_){}};
@@ -214,9 +214,9 @@ function mountControl(){
  const host=document.querySelector('.settings-card');
  if(!host||document.getElementById('localePreference'))return;
  const section=document.createElement('div');section.className='settings-option';section.id='localePreference';
- const label=document.createElement('div');const strong=document.createElement('strong');strong.textContent='Interface language';const desc=document.createElement('p');desc.className='subtle';desc.textContent='Default: follow browser language. Unsupported or unavailable languages use English.';label.append(strong,desc);
+ const label=document.createElement('div');const strong=document.createElement('strong');strong.textContent=state.locale==='zh'?'界面语言':'Interface language';const desc=document.createElement('p');desc.className='subtle';desc.textContent=state.locale==='zh'?'默认：跟随浏览器语言。不支持或无法获取时使用 English。':'Default: follow the browser language. Use English when unavailable or unsupported.';label.append(strong,desc);
  const select=document.createElement('select');select.id='localeSelect';select.setAttribute('aria-label','Interface language');select.className='locale-select';
- [['auto','Automatic (browser)'],['en','English'],['zh','简体中文']].forEach(([value,text])=>{const option=document.createElement('option');option.value=value;option.textContent=text;select.append(option)});
+ [['auto',state.locale==='zh'?'自动（浏览器）':'Automatic (browser)'],['en','English'],['zh','简体中文']].forEach(([value,text])=>{const option=document.createElement('option');option.value=value;option.textContent=text;select.append(option)});
  select.value=readChoice();select.addEventListener('change',()=>{writeChoice(select.value);applyLocale(select.value==='auto'?detect():select.value)});
  section.append(label,select);const developer=host.querySelector('.settings-option');if(developer)host.insertBefore(section,developer);else host.append(section);
 }
@@ -225,7 +225,7 @@ function init(){
  mountControl();
  const observer=new MutationObserver(records=>{for(const record of records){if(record.type==='characterData')applyText(record.target);else{if(record.target.nodeType===Node.ELEMENT_NODE)applyAttrs(record.target);record.addedNodes?.forEach(walk)}}});
  observer.observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['placeholder','title','aria-label','aria-description','alt']});
- const settings=document.getElementById('settingsBtn');settings?.addEventListener('click',()=>{mountControl();const select=document.getElementById('localeSelect');if(select)select.value=readChoice()},{capture:true});
+ const style=document.createElement('style');style.textContent='#localePreference{align-items:center}#localePreference .locale-select{min-width:150px;max-width:48%;padding:9px 10px;border:1px solid #3b4965;border-radius:9px;background:#0d1420;color:#e8ecf5;font:inherit}#localePreference .locale-select:focus-visible{outline:2px solid #a99aff;outline-offset:2px}@media(max-width:560px){#localePreference{align-items:flex-start;flex-direction:column}#localePreference .locale-select{max-width:none;width:100%;min-height:42px}}';document.head.append(style);const settings=document.getElementById('settingsBtn');settings?.addEventListener('click',()=>{mountControl();const select=document.getElementById('localeSelect');if(select)select.value=readChoice()},{capture:true});
  window.MusicAnalyzerI18n={getLocale:()=>state.locale,setLocale:locale=>{writeChoice(locale);applyLocale(locale==='auto'?detect():locale)},t:value=>translateText(value,state.locale)};
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
