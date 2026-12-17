@@ -14,7 +14,8 @@
   <script src="./src/drop-evolution.js" defer></script>
   <script src="./src/edm-structure.js?v=7d69051" defer></script>
   <script src="./src/segment-style.js" defer></script>
-  <script src="./src/audio-library.js" defer></script>\n  <script src="./src/segment-genre-ai.js?v=1" defer></script>
+  <script src="./src/audio-library.js" defer></script>\n  <script src="./src/genre-ai-labels.js?v=1" defer></script>
+  <script src="./src/segment-genre-ai.js?v=2" defer></script>
   <script src="./src/app.js?v=minimal-progress-1" defer></script>
 </head>
 <body>
@@ -82,15 +83,13 @@
     </div>
     <aside class="side-column">
       <section class="panel genre-ai-panel">
-        <div class="panel-heading"><div><p class="eyebrow">05 / SEGMENT GENRE AI</p><h2>逐段 AI 流派识别</h2></div><span class="ai-mark">AUDIO AI</span></div>
-        <p class="body-copy">只分析现有分段算法已经确定的片段，不预测或修改边界。每段音频会单独提取并发送到你配置的模型服务。</p>
-        <div class="notice">需要一个支持音频输入的 OpenAI-compatible 推理服务（例如部署了 MOSS-Music 的服务端）。GitHub Pages 不托管模型权重。服务需启用 HTTPS 并允许当前网页跨域请求（CORS）。请求会发送片段音频，请只连接你信任的服务。</div>
-        <div class="field"><label for="genreAiEndpoint">模型服务地址</label><input id="genreAiEndpoint" type="url" inputmode="url" placeholder="https://your-host/v1/chat/completions" autocomplete="url"></div>
-        <div class="field"><label for="genreAiModel">模型 ID</label><input id="genreAiModel" type="text" value="default" placeholder="SGLang 默认模型通常为 default" autocomplete="off"></div>
-        <div class="field"><label for="genreAiKey">服务 API Key（如需要）</label><input id="genreAiKey" type="password" placeholder="仅保存在当前页面内存中" autocomplete="off" spellcheck="false"></div>
-        <button id="genreAiBtn" class="button button-primary full-width" type="button" disabled>识别每个分段的流派</button>
-        <p id="genreAiStatus" class="status-line" role="status" aria-live="polite">载入并完成音频分析后可用；当前不会自动调用外部模型。</p>
+        <div class="panel-heading"><div><p class="eyebrow">05 / SEGMENT GENRE AI</p><h2>逐段 AI 流派识别</h2></div><span class="ai-mark">LOCAL MODEL</span></div>
+        <p class="body-copy">使用 MTG Discogs-EffNet 400 类音乐风格模型。模型在浏览器本地运行，只分析现有分段，不预测或修改边界。</p>
+        <div class="notice genre-ai-local-notice"><strong>无需登录 · 无 API Key · 无推理费用</strong><br>首次使用需从模型托管源下载约 45.5 MB 权重；浏览器可能缓存模型。音频片段不会上传到推理服务器。模型运行需要网络连接。</div>
+        <button id="genreAiBtn" class="button button-primary full-width" type="button" disabled>开始本地 AI 分类</button>
+        <p id="genreAiStatus" class="status-line" role="status" aria-live="polite">载入并完成音频分析后可用。首次运行需要下载模型。</p>
         <div id="genreAiResults" class="genre-ai-results"><p class="empty-hint">AI 识别结果会按原始分段顺序显示在这里。</p></div>
+        <p class="genre-ai-model-footnote">模型来源：MTG Discogs-EffNet / Essentia.js。输出为 400 类标签的模型分数，并非校准概率。其 taxonomy 不覆盖所有 EDM 微流派。模型权重 CC BY-NC-SA 4.0；Essentia.js AGPL-3.0。</p>
       </section>
       <section class="panel">
         <div class="panel-heading"><div><p class="eyebrow">04 / AI INTERPRETATION</p><h2>DeepSeek 综合分析</h2></div><span class="ai-mark">AI</span></div>
