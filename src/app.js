@@ -1,6 +1,6 @@
 (()=>{'use strict';
 const $=id=>document.getElementById(id);
-const state={file:null,buffer:null,analysis:null,tracks:[],cancel:false,progress:null,libraryId:null,loadToken:0,fakeDropSettings:null,structureStream:{lastSegments:[],history:[],updates:0}};
+const state={file:null,buffer:null,analysis:null,tracks:[],cancel:false,progress:null,libraryId:null,loadToken:0,analysisRunning:false,fakeDropSettings:null,structureStream:{lastSegments:[],history:[],updates:0}};
 const FAKE_DROP_STORAGE_KEY='music-analyzer.fake-drop-settings.v2';
 const DEVELOPER_MODE_KEY='music-analyzer.developer-mode.v1';
 const EXPERIMENTAL_FAKE_DROP_KEY='music-analyzer.experimental-fake-drop.v1';
@@ -344,12 +344,17 @@ async function loadFile(file,options={}){
   $('fileDuration').textContent=fmt(state.buffer.duration);$('durationMetric').textContent=state.buffer.duration.toFixed(1);drawWave(state.buffer);
   $('analyzeBtn').disabled=false;$('engineState').textContent='自动分析中';status('音频已载入，正在自动解析…'+libraryWarning);
   await runAnalysis();if(libraryWarning)status($('generalStatus').textContent+' '+libraryWarning);
- }catch(error){if(token!==state.loadToken)return;status('音频解码失败：'+error.message);$('engineState').textContent='解码失败'}
+ }catch(error){if(token!==state.loadToken)return;state.buffer=null;$('analyzeBtn').disabled=!state.file;$('engineState').textContent='解码失败';status('音频解码失败：'+error.message+'。可以点击「开始分析」重试解码。')}
 }
 async function runAnalysis(){
- if(!state.buffer)return;
- state.cancel=false;resetStructureStream();$('analyzeBtn').disabled=true;$('engineState').textContent='分析中';ensureProgress();progress(2,'Preparing audio','Reading decoded audio buffer','Initializing');
+ if(state.analysisRunning)return;
+ if(!state.buffer&&!state.file){status('请先上传音频或从 Library 载入音频');return}
+ state.analysisRunning=true;state.cancel=false;resetStructureStream();$('analyzeBtn').disabled=true;$('engineState').textContent='准备分析';ensureProgress();progress(1,'Preparing audio','Checking audio decoding state','Initializing');
  try{
+  await yieldUI();
+  if(!state.buffer){progress(3,'Decoding audio','Retrying browser audio decoding','Decode');state.buffer=await decode(state.file);$('fileDuration').textContent=fmt(state.buffer.duration);$('durationMetric').textContent=state.buffer.duration.toFixed(1);drawWave(state.buffer)}
+  if(!state.buffer)throw Error('音频尚未成功解码，请重新选择文件');
+  $('engineState').textContent='分析中';progress(5,'Analyzing audio','Extracting frames and acoustic features','Feature extraction');
   await yieldUI();const a=await analyze(state.buffer);if(state.cancel)throw Error('Analysis cancelled.');
   let structureWarning='';
   if(window.EDMStructure){
@@ -371,7 +376,7 @@ async function runAnalysis(){
   if(state.libraryId&&window.AudioLibrary)window.AudioLibrary.update(state.libraryId,{duration:a.duration,bpm:a.bpm,segmentCount:a.segments.length,analyzedAt:Date.now()}).then(refreshLibrary).catch(()=>{});
   await new Promise(resolve=>setTimeout(resolve,650));hideProgress();
  }catch(error){hideProgress();status(error.message==='Analysis cancelled.'?'分析已取消':'分析失败：'+error.message);$('engineState').textContent='等待分析'}
- finally{$('analyzeBtn').disabled=!state.buffer}
+ finally{state.analysisRunning=false;$('analyzeBtn').disabled=!state.buffer&&!state.file;if(!state.buffer&&state.file)$('engineState').textContent='等待重试'}
 }
 function download(name,data,type){const blob=new Blob([data],{type}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 $('chooseBtn').addEventListener('click',()=>fileInput.click());$('openLibraryBtn').addEventListener('click',openLibrary);$('closeLibraryBtn').addEventListener('click',closeLibrary);$('libraryDialog').addEventListener('click',event=>{if(event.target===$('libraryDialog'))closeLibrary()});$('libraryDialog').addEventListener('close',()=>{$('libraryDialog').classList.add('hidden')});$('clearLibraryBtn').addEventListener('click',async()=>{if(!window.confirm('确定删除 Library 中的全部音频文件？此操作无法撤销。'))return;try{await window.AudioLibrary.clear();if(state.libraryId)state.libraryId=null;await refreshLibrary();status('本地 Library 已清空')}catch(error){status('清空 Library 失败：'+error.message)}});drop.addEventListener('click',e=>{if(e.target.closest('button'))return;fileInput.click()});fileInput.addEventListener('change',e=>{const file=e.target.files[0];if(file)loadFile(file,{saveToLibrary:true});fileInput.value=''});['dragenter','dragover'].forEach(n=>drop.addEventListener(n,e=>{e.preventDefault();drop.classList.add('drag')}));['dragleave','drop'].forEach(n=>drop.addEventListener(n,e=>{e.preventDefault();drop.classList.remove('drag')}));drop.addEventListener('drop',e=>{const file=e.dataTransfer.files[0];if(file)loadFile(file,{saveToLibrary:true})});$('analyzeBtn').addEventListener('click',runAnalysis);
