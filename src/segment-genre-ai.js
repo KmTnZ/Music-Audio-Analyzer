@@ -75,17 +75,27 @@ function summarize(scores,duration,patchCount,frameCount,backend,index,segment){
   note:'模型分数是多标签模型的激活值，不是经过校准的概率。Discogs taxonomy 不包含 Riddim、Tearout、Color Bass 等全部细分流派。'
  };
 }
-async function analyze({buffer,segments,onProgress}){
+async function analyze({buffer,segments,onProgress,onResult}){
  if(!buffer||!Array.isArray(segments)||!segments.length)throw new Error('缺少音频或有效分段');
+ const eligible=segments.map((segment,sourceIndex)=>({segment,sourceIndex}))
+  .filter(({segment})=>segment&&['drop','energy'].includes(String(segment.type||'').toLowerCase()));
+ if(!eligible.length){
+  const report={version:'discogs-effnet-browser-1.0',provider:'MTG Essentia.js / Discogs-EffNet',
+   model:MODEL_ID,execution:'browser-local',generatedAt:new Date().toISOString(),results:[],
+   diagnostics:{total:0,completed:0,failed:0,skipped:segments.length,note:'No Drop or High Energy segments were found; other structural sections were excluded.'}};
+  onProgress?.({phase:'empty',message:'没有检测到可供 AI 分类的 Drop 或 High Energy 片段。'});
+  return report;
+ }
  const run=++activeRun,w=getWorker();
  onProgress?.({phase:'loading',message:'首次使用需下载约 45.5 MB 模型权重；之后可使用浏览器缓存。'});
  await loadModel(d=>onProgress?.({phase:'loading',message:d.message}));
  if(run!==activeRun)throw new DOMException('分类已取消','AbortError');
  const results=[];
- for(let index=0;index<segments.length;index++){
+ for(let index=0;index<eligible.length;index++){
   if(run!==activeRun)throw new DOMException('分类已取消','AbortError');
-  const segment=segments[index];window.MusicAnalyzerDiagnostics?.log('segment_classification_started',{index:index+1,total:segments.length,start:segment.start,end:segment.end});
-  onProgress?.({phase:'segment',index,total:segments.length,segment,message:'正在提取第 '+(index+1)+' / '+segments.length+' 段音频…'});
+  const {segment,sourceIndex}=eligible[index];
+  window.MusicAnalyzerDiagnostics?.log('segment_classification_started',{index:index+1,sourceIndex:sourceIndex+1,total:eligible.length,type:segment.type,start:segment.start,end:segment.end});
+  onProgress?.({phase:'segment',index,total:eligible.length,segment,message:'正在提取第 '+(index+1)+' / '+eligible.length+' 个目标片段…'});
   try{
    const samples=await extractSegment(buffer,Number(segment.start),Number(segment.end));
    const requestId=nextId++;
@@ -96,17 +106,23 @@ async function analyze({buffer,segments,onProgress}){
     w.postMessage({type:'classify',requestId,samples,duration:Number(segment.end)-Number(segment.start)},[samples.buffer]);
    });
    if(run!==activeRun)throw new DOMException('分类已取消','AbortError');
-   results.push(summarize(response.scores,response.duration,response.patchCount,response.frameCount,response.backend,index,segment));window.MusicAnalyzerDiagnostics?.log('segment_classification_completed',{index:index+1,backend:response.backend,patchCount:response.patchCount,frameCount:response.frameCount});
+   const result=summarize(response.scores,response.duration,response.patchCount,response.frameCount,response.backend,sourceIndex,segment);
+   result.segmentType=segment.type;
+   results.push(result);
+   window.MusicAnalyzerDiagnostics?.log('segment_classification_completed',{index:index+1,sourceIndex:sourceIndex+1,type:segment.type,backend:response.backend,patchCount:response.patchCount,frameCount:response.frameCount});
   }catch(error){
    if(error.name==='AbortError')throw error;
-   results.push({index:index+1,start:segment.start,end:segment.end,status:'error',error:error.message||String(error)});window.MusicAnalyzerDiagnostics?.log('segment_classification_failed',{index:index+1,start:segment.start,end:segment.end,name:error.name,message:error.message||String(error),stack:error.stack||null});
+   results.push({index:sourceIndex+1,start:segment.start,end:segment.end,segmentType:segment.type,status:'error',error:error.message||String(error)});
+   window.MusicAnalyzerDiagnostics?.log('segment_classification_failed',{index:index+1,sourceIndex:sourceIndex+1,type:segment.type,start:segment.start,end:segment.end,name:error.name,message:error.message||String(error),stack:error.stack||null});
   }
-  onProgress?.({phase:'finished',index,total:segments.length,segment,result:results[results.length-1]});
+  const latest=results[results.length-1];
+  onResult?.(latest,results.slice());
+  onProgress?.({phase:'finished',index,total:eligible.length,segment,result:latest,results:results.slice()});
  }
  return{
   version:'discogs-effnet-browser-1.0',provider:'MTG Essentia.js / Discogs-EffNet',
   model:MODEL_ID,execution:'browser-local',generatedAt:new Date().toISOString(),results,
-  diagnostics:{total:segments.length,completed:results.filter(x=>x.status==='complete').length,failed:results.filter(x=>x.status==='error').length,note:'模型推理在浏览器本地执行；原始分段边界不变；模型激活值未经概率校准。'}
+  diagnostics:{total:eligible.length,completed:results.filter(x=>x.status==='complete').length,failed:results.filter(x=>x.status==='error').length,skipped:segments.length-eligible.length,note:'Only Drop and High Energy segments are classified. Other structural sections are excluded; original segment boundaries are unchanged; model activations are not calibrated probabilities.'}
  };
 }
 function cancel(){activeRun++;window.MusicAnalyzerDiagnostics?.log('classification_cancelled',{activeRun});if(worker)worker.postMessage({type:'cancel'})}
