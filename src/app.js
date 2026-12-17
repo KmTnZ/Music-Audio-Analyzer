@@ -110,9 +110,9 @@ function renderFrameStream(frames,processed,total){
   values.forEach((value,j)=>{const cell=document.createElement('td');cell.textContent=value;if(j===0)cell.className='frame-index';row.appendChild(cell)});
   host.appendChild(row);
  });
- drawEnergy(frames);
+ drawEnergy(frames,state.buffer?.duration||audio.duration||0,frames[frames.length-1]?.t||0);
 }
-function drawEnergy(frames){const c=$('energy'),ctx=c.getContext('2d'),w=c.width,h=c.height;ctx.clearRect(0,0,w,h);ctx.fillStyle='#0b101a';ctx.fillRect(0,0,w,h);for(let i=1;i<4;i++){ctx.strokeStyle='#222c40';ctx.beginPath();ctx.moveTo(0,h*i/4);ctx.lineTo(w,h*i/4);ctx.stroke()}const series=[['rms','#8b7cff'],['low','#35d6c4'],['mid','#5b9dff'],['high','#ffbd69']];series.forEach(([key,color])=>{ctx.strokeStyle=color;ctx.lineWidth=2;ctx.beginPath();frames.forEach((f,i)=>{const x=i/(frames.length-1||1)*w,y=h-8-clamp(f[key])* (h-16);i?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.stroke()})}
+function drawEnergy(frames,duration=state.buffer?.duration||audio.duration||0,processedTime=duration){const c=$('energy'),ctx=c.getContext('2d'),w=c.width,h=c.height,total=Math.max(.001,duration||frames[frames.length-1]?.t||1);ctx.clearRect(0,0,w,h);ctx.fillStyle='#0b101a';ctx.fillRect(0,0,w,h);for(let i=1;i<4;i++){ctx.strokeStyle='#222c40';ctx.beginPath();ctx.moveTo(0,h*i/4);ctx.lineTo(w,h*i/4);ctx.stroke()}const series=[['rms','#8b7cff'],['low','#35d6c4'],['mid','#5b9dff'],['high','#ffbd69']];series.forEach(([key,color])=>{ctx.strokeStyle=color;ctx.lineWidth=2;ctx.beginPath();frames.forEach((f,i)=>{const x=clamp((Number(f.t)||0)/total)*w,y=h-8-clamp(f[key])*(h-16);i?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.stroke()});const cursor=clamp((Number(processedTime)||0)/total)*w;ctx.strokeStyle='#f5f2ff';ctx.lineWidth=1.5;ctx.setLineDash([4,4]);ctx.beginPath();ctx.moveTo(cursor,5);ctx.lineTo(cursor,h-5);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle='#e6e0ff';ctx.font='11px system-ui';ctx.fillText(fmt(processedTime),Math.min(w-48,Math.max(4,cursor+5)),13)}
 function seekTo(time){if(!Number.isFinite(audio.duration)||!audio.duration)return;audio.currentTime=clamp(time,0,audio.duration);updatePlayheads()}
 function setupPlayheads(){
  document.querySelectorAll('canvas.waveform,canvas.chart').forEach(canvas=>{
@@ -158,11 +158,11 @@ function estimateTempo(envelope,frameRate){
 }
 function resetStructureStream(){
  state.structureStream={lastSegments:[],history:[],updates:0};
- $('structureStreamState').textContent='等待首批候选';
+ $('structureStreamState').textContent='等待结构算法';
  $('structureStreamTime').textContent='00:00';
  $('structureStreamSegments').textContent='0';
  $('structureStreamRevisions').textContent='0';
- $('structureStreamLog').innerHTML='<p class="empty-hint">正在积累声学上下文，达到最小分析窗口后开始推断</p>';
+ $('structureStreamLog').innerHTML='<p class="empty-hint">帧特征提取完成后，将按真实算法执行顺序展示中间检查点</p>';
 }
 function compareStructureSnapshots(previous,current){
  const unmatched=[...previous],added=[],adjusted=[],withdrawn=[];
@@ -229,6 +229,31 @@ function renderStructurePreview(frames,processed,total,duration,bpm){
  });
  ensureTimelinePlayhead();updatePlayheads();
 }
+const STRUCTURE_STAGE_LABELS={aggregate:'① 帧数据聚合',novelty:'② 多尺度结构边界候选',global:'③ 全局变点优化',classify:'④ 初步结构分类','fake-drop':'⑤ Fake Drop 识别',evolution:'⑥ Drop Evolution 识别','fake-refine':'⑦ Fake Drop 边界细分','evolution-refine':'⑧ Drop Evolution 边界修正',complete:'⑨ 最终结构收敛'};
+function renderStructureCheckpoint(checkpoint,duration){
+ const snapshot=checkpoint.snapshot||{},segments=snapshot.segments||[],candidates=snapshot.candidates||[],selected=snapshot.selected||[];
+ const timeline=$('timeline');timeline.innerHTML='';
+ const total=Math.max(.001,duration||1),colors={intro:'#4776b8',build:'#6557b6',drop:'#a64760',break:'#287e79',outro:'#4776b8',main:'#46546d',fake_drop:'#e39a3b',fakeout_gap:'#8e7652'};
+ if(segments.length){
+  segments.forEach(s=>{const el=document.createElement('button');el.className='segment provisional '+s.type;el.style.left=s.start/total*100+'%';el.style.width=(s.end-s.start)/total*100+'%';el.style.background=colors[s.type]||colors.main;el.title=(STRUCTURE_STAGE_LABELS[checkpoint.stage]||checkpoint.stage)+' · '+s.label+' · '+fmt(s.start)+'–'+fmt(s.end);const label=document.createElement('span');label.textContent=s.label;el.appendChild(label);el.addEventListener('click',()=>{seekTo(s.start);audio.play().catch(()=>{})});timeline.appendChild(el)});
+ }else{
+  const points=checkpoint.stage==='novelty'?candidates:selected;
+  points.forEach((p,i)=>{const marker=document.createElement('i');marker.className='structure-boundary-marker '+(checkpoint.stage==='novelty'?'candidate':'selected');marker.style.left=clamp((Number(p.time)||0)/total)*100+'%';marker.title=(checkpoint.stage==='novelty'?'边界候选 ':'已选边界 ')+fmt(p.time)+' · '+Math.round((p.confidence||0)*100)+'%';timeline.appendChild(marker)});
+ }
+ if(snapshot.fakeDrops?.length){
+  snapshot.fakeDrops.forEach(event=>{for(const [time,kind] of [[event.teaseStart,'tease'],[event.collapseTime,'collapse'],[event.realDropStart,'real']]){const marker=document.createElement('i');marker.className='structure-boundary-marker fake-'+kind;marker.style.left=clamp(time/total)*100+'%';marker.title='Fake Drop '+kind+' · '+fmt(time);timeline.appendChild(marker)}});
+ }
+ ensureTimelinePlayhead();updatePlayheads();
+ const stream=state.structureStream;stream.updates++;
+ $('structureStreamState').textContent='算法阶段 '+stream.updates+' / 9';
+ $('structureStreamTime').textContent=fmt(duration)+' / '+fmt(duration);
+ $('structureStreamSegments').textContent=String(segments.length||selected.length||candidates.length);
+ if(['novelty','global','classify','fake-drop','evolution','fake-refine','evolution-refine','complete'].includes(checkpoint.stage))$('structureStreamRevisions').textContent=String(Number($('structureStreamRevisions').textContent||0)+(checkpoint.stage==='novelty'?candidates.length:checkpoint.stage==='global'?selected.length:0));
+ pushStructureStreamLog((STRUCTURE_STAGE_LABELS[checkpoint.stage]||checkpoint.stage)+'：'+checkpoint.detail,checkpoint.stage==='complete'?'final':checkpoint.stage==='fake-drop'||checkpoint.stage==='evolution'?'adjusted':'added');
+}
+async function replayStructureCheckpoints(checkpoints,duration){
+ for(const checkpoint of checkpoints){if(state.cancel)throw Error('Analysis cancelled.');renderStructureCheckpoint(checkpoint,duration);await new Promise(resolve=>setTimeout(resolve,190))}
+}
 function finalizeStructureStream(a){
  const stream=state.structureStream,finalSegments=a.segments||[];
  const change=compareStructureSnapshots(stream.lastSegments,finalSegments);
@@ -242,12 +267,12 @@ function finalizeStructureStream(a){
 }
 async function analyze(buffer){
  const sr=buffer.sampleRate,dur=buffer.duration,channels=Array.from({length:buffer.numberOfChannels||1},(_,i)=>buffer.getChannelData(i)),N=2048,hop=1024,total=Math.max(1,Math.floor((buffer.length-N)/hop)),frames=[];let prev=null,peaks=[],rmsSum=0,rmsMin=1,rmsMax=0;const fftInput=new Float32Array(N);
- const maxFrames=Math.min(total,30000),batch=80,structurePreviewEvery=Math.max(batch,Math.ceil((sr/hop)*12));let lastStructurePreview=0;
+ const maxFrames=Math.min(total,30000),batch=80;
  for(let start=0;start<maxFrames;start+=batch){
   if(state.cancel)throw Error('Analysis cancelled.');
   const end=Math.min(maxFrames,start+batch);
   for(let f=start;f<end;f++){const offset=f*hop;let sum=0,crossings=0,previousSample=0;for(let k=0;k<N;k++){let sample=0,channelPower=0;for(let c=0;c<channels.length;c++){const channelSample=channels[c][offset+k]||0;sample+=channelSample;channelPower+=channelSample*channelSample}sample/=channels.length;fftInput[k]=sample;sum+=channelPower/channels.length;if(k&&((sample>=0)!==(previousSample>=0)))crossings++;previousSample=sample}const rms=Math.sqrt(sum/N);const spec=fftMagnitudes(fftInput);let totalE=0,sub=0,bass=0,lowMid=0,midFine=0,highMid=0,air=0,cent=0,flux=0,logMagnitude=0,cumulative=0,rolloff=0;const chromaPower=new Float64Array(12);for(let b=1;b<spec.length;b++){const hz=b*sr/N,v=spec[b],power=v*v;totalE+=v;cent+=hz*v;logMagnitude+=Math.log(v+1e-9);if(hz<60)sub+=power;else if(hz<150)bass+=power;else if(hz<500)lowMid+=power;else if(hz<2000)midFine+=power;else if(hz<6000)highMid+=power;else air+=power;if(hz>=65&&hz<=5000){const midi=Math.round(69+12*Math.log2(hz/440)),pitchClass=((midi%12)+12)%12;chromaPower[pitchClass]+=power}if(prev)flux+=Math.max(0,v-prev[b])}for(let b=1;b<spec.length;b++){cumulative+=spec[b];if(!rolloff&&cumulative>=totalE*.85)rolloff=b*sr/N}cent=totalE?cent/totalE:0;const chromaTotal=chromaPower.reduce((sum,value)=>sum+value,0),chroma=Array.from(chromaPower,value=>chromaTotal?value/chromaTotal:0);const norm=Math.max(1e-9,Math.sqrt(sub+bass+lowMid+midFine+highMid+air)),flatness=Math.exp(logMagnitude/(spec.length-1))/(totalE/(spec.length-1)+1e-9);const item={t:offset/sr,rms,low:Math.sqrt(sub+bass+lowMid)/norm,mid:Math.sqrt(midFine)/norm,high:Math.sqrt(highMid+air)/norm,sub:Math.sqrt(sub)/norm,bass:Math.sqrt(bass)/norm,lowMid:Math.sqrt(lowMid)/norm,highMid:Math.sqrt(highMid)/norm,air:Math.sqrt(air)/norm,centroid:cent,flux:prev?flux/(totalE+1e-9):0,flatness,rolloff:rolloff/(sr/2),zcr:crossings/(N-1),chroma};frames.push(item);prev=spec;rmsSum+=rms;rmsMin=Math.min(rmsMin,rms);rmsMax=Math.max(rmsMax,rms);if(item.flux>0)peaks.push(item.t)}
-  renderFrameStream(frames,end,maxFrames);const previewDuration=Math.min(dur,end*hop/sr);if((end-lastStructurePreview>=structurePreviewEvery&&previewDuration>=16)||end===maxFrames){renderStructurePreview(frames,end,maxFrames,previewDuration,0);lastStructurePreview=end}progress(8+end/maxFrames*66,'Extracting acoustic features',`Processing frame ${end.toLocaleString()} of ${maxFrames.toLocaleString()} · ${frames.length.toLocaleString()} frame records visible`,'RMS · spectrum · frequency bands');await yieldUI();
+  renderFrameStream(frames,end,maxFrames);progress(8+end/maxFrames*66,'Extracting acoustic features',`Processing frame ${end.toLocaleString()} of ${maxFrames.toLocaleString()} · ${frames.length.toLocaleString()} frame records visible`,'RMS · spectrum · frequency bands');await yieldUI();
  }
  progress(78,'Estimating tempo and events','Finding onset intervals and rhythmic repetition','Rhythm analysis');await yieldUI();
  const fluxValues=frames.map(f=>f.flux),ordered=[...fluxValues].sort((a,b)=>a-b),median=ordered[Math.floor(ordered.length*.5)]||0,mad=[...fluxValues].map(v=>Math.abs(v-median)).sort((a,b)=>a-b)[Math.floor(ordered.length*.5)]||0;
@@ -288,7 +313,7 @@ function renderSegmentStyles(a){
   card.append(top,title,tags,metrics,tonal,evidence,confidence,note);host.appendChild(card);
  });
 }
-function renderResults(a){if($('fakeDropCandidateCount'))$('fakeDropCandidateCount').textContent=String(a.structure?.fakeDrops?.length||0);if(!Array.isArray(a.segments)||!a.segments.length)a.segments=[{start:0,end:a.duration,type:'main',label:'Full-track fallback · structure unavailable',confidence:.2,evidence:['结构分段引擎未返回有效区间；当前显示全曲连续兜底区间']}];$('tempo').textContent=a.bpm||'—';$('tempoConfidence').textContent=a.bpm?(a.tempoConfidence>=.55?'较明显的节奏周期':'节奏周期较弱'):'未检测到稳定节奏';$('tempo').title='基于起音强度自相关估计；置信程度 '+Math.round((a.tempoConfidence||0)*100)+'%。复杂切分与半拍/双倍速度可能造成歧义。';$('durationMetric').textContent=a.duration.toFixed(1);$('rms').textContent=a.avgRms.toFixed(3);$('dyn').textContent=a.dynamicRangeDb.toFixed(1);drawEnergy(a.frames);const t=$('timeline');t.innerHTML='';a.segments.forEach(s=>{const el=document.createElement('button');el.className='segment '+s.type;el.style.left=s.start/a.duration*100+'%';el.style.width=(s.end-s.start)/a.duration*100+'%';el.style.background=({intro:'#4776b8',build:'#6557b6',drop:'#a64760',break:'#287e79',outro:'#4776b8',main:'#46546d',fake_drop:'#e39a3b',fakeout_gap:'#8e7652'})[s.type];el.title=s.label+' · '+fmt(s.start)+'–'+fmt(s.end)+' · relative contrast '+Math.round(s.confidence*100)+'%';el.innerHTML='<span>'+s.label+'</span>';el.addEventListener('click',()=>{seekTo(s.start);audio.play().catch(()=>{})});t.appendChild(el)});ensureTimelinePlayhead();updatePlayheads();renderSegmentStyles(a);$('events').innerHTML='';const merged=[...(a.structure?.microEvents||[]),...a.events.slice(0,18).map(e=>({...e,label:'Onset candidate',confidence:e.confidence||.35}))].sort((x,y)=>x.time-y.time);merged.slice(0,64).forEach(e=>{const row=document.createElement('div');row.className='event-row';const title=document.createElement('span');title.textContent=e.label||'Event candidate';const detail=document.createElement('span');detail.className='event-details';detail.textContent=['fake_drop_candidate','fake_drop_sequence_candidate'].includes(e.type)?fmt(e.teaseStart)+' tease → '+fmt(e.collapseTime)+' cut → '+fmt(e.realDropStart)+' real Drop · '+Math.round((e.confidence||0)*100)+'%':fmt(e.time)+' · '+Math.round((e.confidence||0)*100)+'%';row.append(title,detail);row.addEventListener('click',()=>{seekTo(e.time);audio.play().catch(()=>{})});$('events').appendChild(row)});$('results')?.classList.remove('hidden');$('aiBtn').disabled=false;$('addTrackBtn').disabled=false;$('downloadReportBtn').disabled=false}
+function renderResults(a){if($('fakeDropCandidateCount'))$('fakeDropCandidateCount').textContent=String(a.structure?.fakeDrops?.length||0);if(!Array.isArray(a.segments)||!a.segments.length)a.segments=[{start:0,end:a.duration,type:'main',label:'Full-track fallback · structure unavailable',confidence:.2,evidence:['结构分段引擎未返回有效区间；当前显示全曲连续兜底区间']}];$('tempo').textContent=a.bpm||'—';$('tempoConfidence').textContent=a.bpm?(a.tempoConfidence>=.55?'较明显的节奏周期':'节奏周期较弱'):'未检测到稳定节奏';$('tempo').title='基于起音强度自相关估计；置信程度 '+Math.round((a.tempoConfidence||0)*100)+'%。复杂切分与半拍/双倍速度可能造成歧义。';$('durationMetric').textContent=a.duration.toFixed(1);$('rms').textContent=a.avgRms.toFixed(3);$('dyn').textContent=a.dynamicRangeDb.toFixed(1);drawEnergy(a.frames,a.duration,a.duration);const t=$('timeline');t.innerHTML='';a.segments.forEach(s=>{const el=document.createElement('button');el.className='segment '+s.type;el.style.left=s.start/a.duration*100+'%';el.style.width=(s.end-s.start)/a.duration*100+'%';el.style.background=({intro:'#4776b8',build:'#6557b6',drop:'#a64760',break:'#287e79',outro:'#4776b8',main:'#46546d',fake_drop:'#e39a3b',fakeout_gap:'#8e7652'})[s.type];el.title=s.label+' · '+fmt(s.start)+'–'+fmt(s.end)+' · relative contrast '+Math.round(s.confidence*100)+'%';el.innerHTML='<span>'+s.label+'</span>';el.addEventListener('click',()=>{seekTo(s.start);audio.play().catch(()=>{})});t.appendChild(el)});ensureTimelinePlayhead();updatePlayheads();renderSegmentStyles(a);$('events').innerHTML='';const merged=[...(a.structure?.microEvents||[]),...a.events.slice(0,18).map(e=>({...e,label:'Onset candidate',confidence:e.confidence||.35}))].sort((x,y)=>x.time-y.time);merged.slice(0,64).forEach(e=>{const row=document.createElement('div');row.className='event-row';const title=document.createElement('span');title.textContent=e.label||'Event candidate';const detail=document.createElement('span');detail.className='event-details';detail.textContent=['fake_drop_candidate','fake_drop_sequence_candidate'].includes(e.type)?fmt(e.teaseStart)+' tease → '+fmt(e.collapseTime)+' cut → '+fmt(e.realDropStart)+' real Drop · '+Math.round((e.confidence||0)*100)+'%':fmt(e.time)+' · '+Math.round((e.confidence||0)*100)+'%';row.append(title,detail);row.addEventListener('click',()=>{seekTo(e.time);audio.play().catch(()=>{})});$('events').appendChild(row)});$('results')?.classList.remove('hidden');$('aiBtn').disabled=false;$('addTrackBtn').disabled=false;$('downloadReportBtn').disabled=false}
 function persistFakeDropSettings(){try{localStorage.setItem(FAKE_DROP_STORAGE_KEY,JSON.stringify(state.fakeDropSettings))}catch(error){status('参数无法写入本地存储：'+error.message)}}
 function renderFakeDropControls(){
  const host=$('fakeDropControls');if(!host)return;host.innerHTML='';
@@ -329,7 +354,7 @@ function scheduleFakeDropPreview(){
  clearTimeout(fakeDropPreviewTimer);
  fakeDropPreviewTimer=setTimeout(()=>{
   try{
-   const a=state.analysis;const edm=window.EDMStructure.analyze(a,state.fakeDropSettings);a.structure=edm;a.segments=edm.segments||a.segments;
+   const a=state.analysis;const structureCheckpoints=[];const edm=window.EDMStructure.analyze(a,state.fakeDropSettings,checkpoint=>structureCheckpoints.push(checkpoint));await replayStructureCheckpoints(structureCheckpoints,a.duration);a.structure=edm;a.segments=edm.segments||a.segments;
    if(window.SegmentStyle)a.segmentStyles=window.SegmentStyle.analyze(a.segments,a.structure,a);
    renderResults(a);$('fakeDropTuningStatus').textContent='已实时更新 · '+(edm.fakeDrops?.length||0)+' 个 Fake Drop 候选';
   }catch(error){$('fakeDropTuningStatus').textContent='预览失败：'+error.message}
