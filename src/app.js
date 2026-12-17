@@ -251,9 +251,7 @@ function renderStructureCheckpoint(checkpoint,duration){
  if(['novelty','global','classify','fake-drop','evolution','fake-refine','evolution-refine','complete'].includes(checkpoint.stage))$('structureStreamRevisions').textContent=String(Number($('structureStreamRevisions').textContent||0)+(checkpoint.stage==='novelty'?candidates.length:checkpoint.stage==='global'?selected.length:0));
  pushStructureStreamLog((STRUCTURE_STAGE_LABELS[checkpoint.stage]||checkpoint.stage)+'：'+checkpoint.detail,checkpoint.stage==='complete'?'final':checkpoint.stage==='fake-drop'||checkpoint.stage==='evolution'?'adjusted':'added');
 }
-async function replayStructureCheckpoints(checkpoints,duration){
- for(const checkpoint of checkpoints){if(state.cancel)throw Error('Analysis cancelled.');renderStructureCheckpoint(checkpoint,duration);await new Promise(resolve=>setTimeout(resolve,190))}
-}
+
 function finalizeStructureStream(a){
  const stream=state.structureStream,finalSegments=a.segments||[];
  const change=compareStructureSnapshots(stream.lastSegments,finalSegments);
@@ -352,9 +350,9 @@ function scheduleFakeDropPreview(){
  if(!state.analysis||!state.analysis.frames?.length){$('fakeDropTuningStatus').textContent='参数已保存；载入并分析音频后即可实时预览';return}
  $('fakeDropTuningStatus').textContent='正在根据当前参数重新计算 Fake Drop…';
  clearTimeout(fakeDropPreviewTimer);
- fakeDropPreviewTimer=setTimeout(()=>{
+ fakeDropPreviewTimer=setTimeout(async()=>{
   try{
-   const a=state.analysis;const structureCheckpoints=[];const edm=window.EDMStructure.analyze(a,state.fakeDropSettings,checkpoint=>structureCheckpoints.push(checkpoint));await replayStructureCheckpoints(structureCheckpoints,a.duration);a.structure=edm;a.segments=edm.segments||a.segments;
+   const a=state.analysis;const edm=await window.EDMStructure.analyze(a,state.fakeDropSettings,async checkpoint=>{renderStructureCheckpoint(checkpoint,a.duration);await yieldUI()});a.structure=edm;a.segments=edm.segments||a.segments;
    if(window.SegmentStyle)a.segmentStyles=window.SegmentStyle.analyze(a.segments,a.structure,a);
    renderResults(a);$('fakeDropTuningStatus').textContent='已实时更新 · '+(edm.fakeDrops?.length||0)+' 个 Fake Drop 候选';
   }catch(error){$('fakeDropTuningStatus').textContent='预览失败：'+error.message}
@@ -388,7 +386,7 @@ async function runAnalysis(){
   let structureWarning='';
   if(window.EDMStructure){
    try{
-    const edm=window.EDMStructure.analyze(a,state.fakeDropSettings);a.structure=edm;
+    const edm=await window.EDMStructure.analyze(a,state.fakeDropSettings,async checkpoint=>{renderStructureCheckpoint(checkpoint,a.duration);await yieldUI()});a.structure=edm;
     if(Array.isArray(edm.segments)&&edm.segments.length){
      a.segments=edm.segments;
     }else{
