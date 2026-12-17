@@ -247,7 +247,7 @@ async function loadFile(file,options={}) {
  if(state.analysisPromise)await state.analysisPromise;
  if(token!==state.loadToken)return;
  state.cancel=false;state.file=file;state.buffer=null;state.analysis=null;state.libraryId=options.libraryId||null;
- resetAnalysisDisplay();
+ resetAnalysisDisplay();$('engineState').textContent='载入中';status('正在载入音频…');
  $('fileName').textContent=file.name||'Untitled audio';$('fileDuration').textContent='Decoding…';$('fileSize').textContent=formatBytes(file.size);
  if(state.audioUrl)URL.revokeObjectURL(state.audioUrl);
  state.audioUrl=URL.createObjectURL(file);audio.src=state.audioUrl;
