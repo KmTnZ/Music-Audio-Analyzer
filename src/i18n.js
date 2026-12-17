@@ -1,6 +1,7 @@
 (()=>{'use strict';
 const KEY='music-analyzer.locale.v1';
 const pairs=[
+['外观主题','Appearance'],['自动跟随系统，也可手动选择浅色或深色。','Follow the system, or choose light or dark manually.'],['跟随系统','System'],['浅色','Light'],['深色','Dark'],
 ['启用多曲比较','Enable Multi-track Comparison'],
 ['显示逐段风格画像','Show Segment Style Profiles'],['显示每个已检测区间的声学风格画像；默认关闭，不影响分析与数据导出。','Show acoustic style profiles for each detected section; off by default and does not affect analysis or data export.'],
 ['显示多曲比较工作区；默认关闭，不影响单曲分析。','Show the multi-track comparison workspace; off by default and does not affect single-track analysis.'],
