@@ -4,21 +4,23 @@ const WASM_URL='https://cdn.jsdelivr.net/npm/essentia.js@0.1.3/dist/essentia-was
 const ESSENTIA_MODEL_URL='https://cdn.jsdelivr.net/npm/essentia.js@0.1.3/dist/essentia.js-model.umd.js';
 const MODEL_URL='https://cdn.jsdelivr.net/gh/MTG/essentia.js@819c00e8f034dc709e3d330ed8ac9ed37dfdb767/examples/demos/discogs-autotagging/views/src/audio/model-tfjs/model.json';
 let model=null,extractor=null,loading=null,generation=0,classifyQueue=Promise.resolve();
+function debug(event,details={}){try{self.postMessage({type:'debug',event,details:{...details,at:new Date().toISOString()}})}catch(_){}}
 function loadExternalScript(name,urls,isReady){
- if(isReady())return;
+ if(isReady()){debug('runtime_dependency_already_loaded',{name});return;}
+ debug('runtime_dependency_loading',{name,urls});
  const failures=[];
  for(const url of urls){
   try{
    importScripts(url);
-   if(isReady())return url;
-   failures.push(url+'（脚本已执行，但未注册预期模块）');
+   if(isReady()){debug('runtime_dependency_loaded',{name,url});return url;}
+   failures.push(url+'（脚本已执行，但未注册预期模块）');debug('runtime_dependency_invalid',{name,url});
   }catch(error){
-   failures.push(url+'（'+(error&&error.message?error.message:String(error))+'）');
+   failures.push(url+'（'+(error&&error.message?error.message:String(error))+'）');debug('runtime_dependency_failed',{name,url,message:error?.message||String(error)});
   }
  }
- throw new Error(name+'加载失败。已尝试多个 CDN：'+failures.join('；')+'。请检查当前网络是否能访问公共 CDN，然后重试。');
+ debug('runtime_dependency_exhausted',{name,failures});throw new Error(name+'加载失败。已尝试多个 CDN：'+failures.join('；')+'。请检查当前网络是否能访问公共 CDN，然后重试。');
 }
-async function loadRuntime(){
+async function loadRuntime(){debug('runtime_loading_started',{userAgent:self.navigator?.userAgent||null,online:self.navigator?.onLine??null});
  if(self.tf&&self.EssentiaModel&&self.Module&&Array.isArray(self.SegmentGenreLabels))return;
  self.postMessage({type:'status',stage:'runtime',message:'正在加载推理运行库（自动尝试备用 CDN）…'});
  loadExternalScript('TensorFlow.js',[
@@ -37,27 +39,26 @@ async function loadRuntime(){
  ],()=>!!(self.EssentiaModel&&self.EssentiaModel.TensorflowMusiCNN));
  if(!Array.isArray(self.SegmentGenreLabels))importScripts('./genre-ai-labels.js');
  if(!self.tf||!self.EssentiaModel||typeof self.EssentiaWASM!=='function'||!Array.isArray(self.SegmentGenreLabels))throw new Error('音乐模型运行库未能完整加载：缺少 TensorFlow.js、Essentia WASM、EssentiaModel 或 400 类标签表');
- return wasmScriptUrl;
+ debug('runtime_dependencies_ready',{wasmScriptUrl,tfVersion:self.tf?.version?.tfjs||null,hasEssentiaModel:!!self.EssentiaModel,labels:self.SegmentGenreLabels.length});return wasmScriptUrl;
 }
 async function initialize(){
  if(model&&extractor)return;
  if(loading)return loading;
  loading=(async()=>{
   self.postMessage({type:'status',stage:'runtime',message:'正在加载浏览器端推理运行库…'});
-  const wasmScriptUrl=await loadRuntime();
+  debug('wasm_factory_initialization_started');const wasmScriptUrl=await loadRuntime();
   if(!self.Module){
    self.postMessage({type:'status',stage:'runtime',message:'正在初始化 Essentia WebAssembly…'});
-   self.Module=await self.EssentiaWASM({locateFile:path=>new URL(path,wasmScriptUrl).href});
+   self.Module=await self.EssentiaWASM({locateFile:path=>new URL(path,wasmScriptUrl).href});debug('wasm_factory_initialized',{wasmScriptUrl,hasVectorToArray:typeof self.Module?.vectorToArray==='function'});
   }
-  try{await tf.setBackend('webgl')}catch(_){}
-  await tf.ready();
+  try{await tf.setBackend('webgl')}catch(error){debug('webgl_backend_unavailable',{message:error.message||String(error)})}await tf.ready();debug('tensorflow_ready',{backend:tf.getBackend(),version:tf.version?.tfjs||null});
   self.postMessage({type:'status',stage:'model',message:'正在下载并加载 Discogs-EffNet 400 类模型（首次约 45.5 MB）…'});
   model=new EssentiaModel.TensorflowMusiCNN(tf,MODEL_URL,true);
-  await model.initialize();
-  extractor=new EssentiaModel.EssentiaTFInputExtractor(Module,'musicnn',false);
+  await model.initialize();debug('genre_model_initialized',{modelUrl:MODEL_URL,labelCount:self.SegmentGenreLabels.length});
+  extractor=new EssentiaModel.EssentiaTFInputExtractor(Module,'musicnn',false);debug('feature_extractor_initialized',{extractor:'musicnn'});
   self.postMessage({type:'ready',backend:tf.getBackend(),labelCount:self.SegmentGenreLabels.length});
  })();
- try{await loading}catch(error){loading=null;model=null;extractor=null;throw error}
+ try{await loading}catch(error){debug('model_initialization_failed',{name:error.name,message:error.message||String(error),stack:error.stack||null});loading=null;model=null;extractor=null;throw error}
 }
 function meanPredictions(rows){
  const out=new Float32Array(400);let count=0;
@@ -70,7 +71,7 @@ async function classify(samples,duration,requestId,token){
  await initialize();if(token!==generation)return{cancelled:true};
  if(!(samples instanceof Float32Array)||samples.length<4096)throw new Error('片段过短，无法提取可靠的音乐特征');
  self.postMessage({type:'status',requestId,stage:'features',message:'正在提取音乐频谱特征…'});
- const featureSet=extractor.computeFrameWise(samples,256),frames=featureSet.melSpectrum;
+ const featureSet=extractor.computeFrameWise(samples,256),frames=featureSet.melSpectrum;debug('features_extracted',{requestId,frameCount:frames?.length||0,sampleCount:samples.length,duration});
  if(!Array.isArray(frames)||frames.length<3)throw new Error('片段可用音频帧不足');
  const outputs=[],patchSize=128,patchHop=64;
  for(let start=0;start<frames.length;start+=patchHop){
@@ -78,12 +79,12 @@ async function classify(samples,duration,requestId,token){
   const patch=frames.slice(start,start+patchSize);
   if(patch.length<48&&outputs.length)break;
   const input={melSpectrum:patch,frameSize:patch.length,patchSize,melBandsSize:96};
-  const prediction=await model.predict(input,true);
+  debug('model_patch_started',{requestId,patchIndex:outputs.length+1,frameStart:start,frameCount:patch.length});const prediction=await model.predict(input,true);
   if(Array.isArray(prediction)){
    if(prediction.length&&(Array.isArray(prediction[0])||ArrayBuffer.isView(prediction[0])))outputs.push(...prediction);
    else outputs.push(prediction);
   }
-  self.postMessage({type:'patch-progress',requestId,done:Math.min(start+patchSize,frames.length),total:frames.length});
+  debug('model_patch_completed',{requestId,patchIndex:outputs.length,outputRows:prediction?.length||0});self.postMessage({type:'patch-progress',requestId,done:Math.min(start+patchSize,frames.length),total:frames.length});
  }
  if(token!==generation)return{cancelled:true};
  return{scores:Array.from(meanPredictions(outputs)),patchCount:outputs.length,frameCount:frames.length,duration,backend:tf.getBackend()};
@@ -91,12 +92,12 @@ async function classify(samples,duration,requestId,token){
 self.onmessage=async event=>{
  const m=event.data||{};
  if(m.type==='cancel'){generation++;return}
- if(m.type==='init'){try{await initialize()}catch(error){self.postMessage({type:'fatal',error:error.message||String(error)})}return}
+ if(m.type==='init'){debug('worker_init_message_received');try{await initialize()}catch(error){debug('worker_init_failed',{name:error.name,message:error.message||String(error),stack:error.stack||null});self.postMessage({type:'fatal',error:error.message||String(error)})}return}
  if(m.type==='classify'){
   const token=++generation;
   classifyQueue=classifyQueue.then(async()=>{
    try{const result=await classify(m.samples,m.duration,m.requestId,token);self.postMessage({type:result.cancelled?'cancelled':'result',requestId:m.requestId,...result})}
-   catch(error){self.postMessage({type:'result',requestId:m.requestId,error:error.message||String(error)})}
+   catch(error){debug('classification_request_failed',{requestId:m.requestId,name:error.name,message:error.message||String(error),stack:error.stack||null});self.postMessage({type:'result',requestId:m.requestId,error:error.message||String(error)})}
   });
  }
 };
