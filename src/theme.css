@@ -382,3 +382,14 @@ canvas{
 .genre-ai-tags{display:flex;flex-wrap:wrap;gap:6px}
 .genre-ai-tags span{padding:4px 7px;border:1px solid var(--ma-border);border-radius:6px;color:var(--ma-accent);font-size:10px;overflow-wrap:anywhere}
 @media(max-width:760px){.genre-ai-result{padding:11px}.genre-ai-primary{font-size:16px}}
+
+/* Browser-local Discogs-EffNet genre classification */
+.genre-ai-local-notice{line-height:1.65}
+.genre-ai-model-footnote{margin:12px 0 0;color:var(--muted,#8d98ab);font-size:.72rem;line-height:1.55}
+.genre-ai-subheading{margin:12px 0 7px;color:var(--muted,#8d98ab);font-size:.72rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase}
+.genre-ai-score-list{display:grid;gap:6px;margin-top:6px}
+.genre-ai-score-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:7px 9px;border:1px solid var(--border,#293246);border-radius:9px;background:rgba(255,255,255,.025);font-size:.78rem}
+.genre-ai-score-row span{min-width:0;overflow-wrap:anywhere}
+.genre-ai-score-row strong{font-variant-numeric:tabular-nums;color:var(--accent,#a99cff)}
+.genre-ai-local-notice strong{color:var(--accent,#a99cff)}
+@media(max-width:640px){.genre-ai-score-row{padding:8px;font-size:.76rem}.genre-ai-model-footnote{font-size:.7rem}}
