@@ -273,3 +273,20 @@ body{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
 .frame-stream-table .frame-index{color:#aaa0ff}
 .frame-stream-table .empty-hint{text-align:center;padding:18px}
 @media(max-width:650px){.frame-stream{padding:10px;margin-inline:-2px}.frame-stream-summary{gap:7px 10px}.frame-stream-table-wrap{max-height:260px}}
+
+/* Live, revisable structure inference */
+.structure-stream{margin-top:12px;padding:13px;border:1px solid #343b58;border-radius:12px;background:linear-gradient(150deg,#141a2b,#0d1420)}
+.structure-stream-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.structure-stream-head h3{margin:0;color:#e6eaf7;font-size:13px}
+.structure-stream-head p{margin:5px 0 0;color:#9eacc4;font-size:10px;line-height:1.5}
+.structure-stream-state{flex:0 0 auto;padding:5px 8px;border:1px solid #47416d;border-radius:8px;background:#211f39;color:#d3ccff;font-size:10px}
+.structure-stream-stats{display:flex;flex-wrap:wrap;gap:7px 15px;margin:12px 0;color:#a9b6cc;font-size:10px}
+.structure-stream-stats strong{color:#edf0f8;font-variant-numeric:tabular-nums}
+.structure-stream-log{display:grid;gap:6px;max-height:210px;overflow:auto;overscroll-behavior:contain}
+.structure-log-item{display:flex;align-items:flex-start;gap:8px;padding:7px 8px;border-radius:8px;background:#ffffff05;color:#c4cee0;font-size:10px;line-height:1.5}
+.structure-log-item i{flex:0 0 auto;width:7px;height:7px;margin-top:4px;border-radius:50%;background:#8793aa}
+.structure-log-item.added i{background:#4dd3ad}.structure-log-item.adjusted i{background:#a99aff}.structure-log-item.withdrawn i{background:#e6a45f}.structure-log-item.final i{background:#65cda1}
+.structure-stream-note{margin:10px 0 0;color:#8e9db6;font-size:9px;line-height:1.6}
+.timeline .segment.provisional{border:1px dashed #e2d9ff99;opacity:.88}
+.timeline .segment.provisional span{font-size:9px}
+@media(max-width:650px){.structure-stream{padding:10px}.structure-stream-head{flex-wrap:wrap}.structure-stream-log{max-height:180px}}
