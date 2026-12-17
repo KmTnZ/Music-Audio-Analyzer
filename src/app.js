@@ -1,4 +1,8 @@
 (()=>{'use strict';
+const genreAiDebugLog=[],genreAiDebugStarted=Date.now();
+const genreAiDebug=(event,details={})=>{const entry={time:new Date().toISOString(),elapsedMs:Date.now()-genreAiDebugStarted,event,details};genreAiDebugLog.push(entry);if(genreAiDebugLog.length>600)genreAiDebugLog.splice(0,genreAiDebugLog.length-600)};
+window.MusicAnalyzerDiagnostics={log:genreAiDebug};
+window.addEventListener('music-analyzer-ai-debug',event=>genreAiDebug(event.detail?.event||'worker',event.detail?.details||{}));
 const $=id=>document.getElementById(id);
 const state={file:null,buffer:null,analysis:null,tracks:[],cancel:false,progress:null,libraryId:null,loadToken:0,audioUrl:null,analysisRunning:false,analysisPromise:null,fakeDropSettings:null};
 const FAKE_DROP_STORAGE_KEY='music-analyzer.fake-drop-settings.v2';
@@ -387,12 +391,29 @@ function renderGenreAIResults(report){
   host.appendChild(card);
  });
 }
+function buildGenreAiDebugBundle(){
+ const audio=$('audio'),analysis=state.analysis,report=analysis?.genreAI;
+ return{schemaVersion:1,product:'Music Audio Analyzer',feature:'Segment Genre AI',exportedAt:new Date().toISOString(),
+ environment:{userAgent:navigator.userAgent,language:navigator.language,languages:navigator.languages,platform:navigator.platform,online:navigator.onLine,hardwareConcurrency:navigator.hardwareConcurrency||null,deviceMemory:navigator.deviceMemory||null,screen:{width:screen.width,height:screen.height,pixelRatio:devicePixelRatio},viewport:{width:innerWidth,height:innerHeight},secureContext:isSecureContext},
+ page:{url:location.origin+location.pathname,visibility:document.visibilityState,readyState:document.readyState},
+ audio:{loaded:!!state.buffer,duration:state.buffer?.duration||null,sampleRate:state.buffer?.sampleRate||null,channels:state.buffer?.numberOfChannels||null,decodedLength:state.buffer?.length||null,playerError:audio?.error?{code:audio.error.code,message:audio.error.message||null}:null},
+ segmentation:{count:analysis?.segments?.length||0,segments:(analysis?.segments||[]).map((s,i)=>({index:i+1,start:s.start,end:s.end,duration:Number(s.end)-Number(s.start),type:s.type||s.label||null}))},
+ classifier:{status:$('genreAiStatus')?.textContent||'',buttonDisabled:$('genreAiBtn')?.disabled??null,report:report?{version:report.version,provider:report.provider,model:report.model,execution:report.execution,diagnostics:report.diagnostics,results:report.results?.map(r=>({index:r.index,start:r.start,end:r.end,status:r.status,error:r.error||null,primaryGenre:r.primaryGenre||null,patchCount:r.patchCount||null,frameCount:r.frameCount||null,backend:r.backend||null}))}:null},logs:genreAiDebugLog.slice()};
+}
+async function copyGenreAiDebugBundle(){
+ const status=$('genreAiDebugStatus'),payload=JSON.stringify(buildGenreAiDebugBundle(),null,2);
+ try{if(navigator.clipboard?.writeText&&isSecureContext)await navigator.clipboard.writeText(payload);else{const area=document.createElement('textarea');area.value=payload;area.setAttribute('readonly','');area.style.position='fixed';area.style.opacity='0';document.body.appendChild(area);area.select();const ok=document.execCommand('copy');area.remove();if(!ok)throw Error('浏览器拒绝复制，请检查剪贴板权限')}
+ status.textContent='已复制调试信息，可直接粘贴给 ChatGPT。';genreAiDebug('debug_bundle_copied',{logCount:genreAiDebugLog.length,bundleBytes:new Blob([payload]).size});
+ }catch(error){status.textContent='复制失败：'+(error.message||String(error));genreAiDebug('debug_bundle_copy_failed',{message:error.message||String(error)})}
+}
+$('copyGenreAiDebugBtn')?.addEventListener('click',copyGenreAiDebugBundle);
 const genreAiButton=$('genreAiBtn');
 if(genreAiButton){
  const statusNode=$('genreAiStatus');
  genreAiButton.disabled=!(state.buffer&&state.analysis?.segments?.length);
  if(state.analysis?.genreAI)renderGenreAIResults(state.analysis.genreAI);
  genreAiButton.addEventListener('click',async()=>{
+  genreAiDebug('classification_started',{segmentCount:state.analysis.segments.length,audioDuration:state.buffer.duration,sampleRate:state.buffer.sampleRate,channels:state.buffer.numberOfChannels});
   if(!window.SegmentGenreAI){statusNode.textContent='本地 AI 模块未加载，请刷新页面重试';return}
   if(!state.buffer||!state.analysis?.segments?.length){statusNode.textContent='请先载入并分析原始音频';return}
   genreAiButton.disabled=true;statusNode.textContent='正在初始化本地模型…';$('engineState').textContent='本地 AI 分类中';
@@ -405,9 +426,10 @@ if(genreAiButton){
      else if(event.phase==='inference')statusNode.textContent='第 '+(event.index+1)+' / '+event.total+' 段 · 正在运行模型…';
     }
    });
-   state.analysis.genreAI=report;renderGenreAIResults(report);
+   state.analysis.genreAI=report;genreAiDebug('classification_completed',{diagnostics:report.diagnostics,backend:report.results?.find(x=>x.backend)?.backend});renderGenreAIResults(report);
    statusNode.textContent='本地识别完成：成功 '+report.diagnostics.completed+' 段，失败 '+report.diagnostics.failed+' 段。原始分段边界未修改。';
   }catch(error){
+   genreAiDebug('classification_failed',{name:error.name,message:error.message,stack:error.stack||null});
    statusNode.textContent=error.name==='AbortError'?'本地 AI 分类已取消':'本地 AI 分类失败：'+error.message;
   }finally{
    genreAiButton.disabled=!(state.buffer&&state.analysis?.segments?.length);
