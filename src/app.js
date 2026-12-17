@@ -378,7 +378,7 @@ const genreAiButton=$('genreAiBtn');
 if(genreAiButton){
  const endpointInput=$('genreAiEndpoint'),modelInput=$('genreAiModel'),keyInput=$('genreAiKey'),statusNode=$('genreAiStatus');
  endpointInput.value=localStorage.getItem('music-analyzer.genre-ai.endpoint')||'';
- modelInput.value=localStorage.getItem('music-analyzer.genre-ai.model')||'moss-music';
+ modelInput.value=localStorage.getItem('music-analyzer.genre-ai.model')||'default';
  genreAiButton.disabled=!(state.buffer&&state.analysis?.segments?.length);
  if(state.analysis?.genreAI)renderGenreAIResults(state.analysis.genreAI);
  genreAiButton.addEventListener('click',async()=>{
