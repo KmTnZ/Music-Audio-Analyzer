@@ -256,3 +256,40 @@ body{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
 .developer-suboption{padding:12px 0;border-top:0;border-bottom:1px solid #273248}
 .developer-suboption:last-of-type{border-bottom:0}
 .developer-details{margin-top:10px}
+
+
+/* AI-inspired analysis activity card — presentation only; progress values remain engine-driven. */
+.analysis-progress{position:relative;isolation:isolate;overflow:hidden;padding:16px;border-color:#46466f;background:radial-gradient(ellipse at 12% 18%,#34306466,transparent 42%),linear-gradient(125deg,#171a30 0%,#111a29 52%,#101c27 100%)}
+.analysis-progress::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(110deg,transparent 20%,#ffffff05 48%,transparent 76%);background-size:220% 100%;animation:progress-sheen 7s ease-in-out infinite}
+.progress-card{display:grid;grid-template-columns:minmax(112px,.38fr) minmax(0,1fr);align-items:center;gap:clamp(14px,3vw,26px)}
+.progress-visual{position:relative;display:grid;justify-items:center;align-content:center;min-height:128px;overflow:hidden;border:1px solid #ffffff0d;border-radius:12px;background:radial-gradient(ellipse at center,#29264a88,transparent 68%)}
+.progress-orb{position:relative;width:76px;height:76px;display:grid;place-items:center}
+.orb-ring{position:absolute;inset:4px;border:1px solid #9e91ff55;border-radius:50%;box-shadow:0 0 18px #8676ff1c,inset 0 0 16px #8676ff12}
+.orb-ring-one{animation:orb-rotate 8s linear infinite}
+.orb-ring-two{inset:12px;border-color:#58dfd088;border-style:dashed;animation:orb-rotate 12s linear infinite reverse}
+.orb-core{width:35px;height:35px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#e3dcff 0,#a99aff 18%,#7568dc 48%,#37356e 78%);box-shadow:0 0 15px #a89affaa,0 0 36px #7767e866;animation:orb-breathe 2.8s ease-in-out infinite}
+.orb-glint{position:absolute;width:7px;height:7px;top:13px;right:17px;border-radius:50%;background:#9ff8e8;box-shadow:0 0 12px #75f2db;animation:glint-drift 3.5s ease-in-out infinite}
+.progress-wave{height:23px;display:flex;align-items:center;justify-content:center;gap:3px;margin-top:7px}
+.progress-wave i{display:block;width:2px;height:calc(var(--bar)*1.5px);border-radius:5px;background:linear-gradient(180deg,#8d83f5,#51d8c8);opacity:.8;transform-origin:center;animation:waveform-pulse 1.05s ease-in-out infinite;animation-delay:var(--delay)}
+.progress-visual-caption{margin-top:4px;color:#818ba8;font-size:7px;font-weight:750;letter-spacing:.17em}
+.progress-info{min-width:0;display:grid;gap:12px}
+.progress-head{align-items:flex-start}
+.progress-head h3{font-size:15px;letter-spacing:-.015em}
+.progress-head p:not(.eyebrow){line-height:1.55}
+.progress-head>strong{padding:2px 0 0;font-size:24px;letter-spacing:-.05em;background:linear-gradient(120deg,#d5ceff,#77e8d6);-webkit-background-clip:text;background-clip:text;color:transparent}
+.live-indicator{display:inline-block;width:6px;height:6px;margin-left:5px;vertical-align:1px;border-radius:50%;background:#5de0c6;box-shadow:0 0 0 3px #5de0c622;animation:live-pulse 1.8s ease-out infinite}
+.progress-track{height:5px;background:#292e47;box-shadow:inset 0 1px 2px #0005}
+.progress-track i{position:relative;background:linear-gradient(90deg,#8274f3,#a89aff 52%,#48d8c5);box-shadow:0 0 12px #8f83ff55}
+.progress-track i::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,#ffffff88,transparent);animation:progress-glide 1.8s linear infinite}
+.progress-foot{min-width:0}
+.progress-foot>span:nth-child(2){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.progress-foot .button{border-color:#3c4560;background:#20283a}
+@keyframes orb-rotate{to{transform:rotate(360deg)}}
+@keyframes orb-breathe{0%,100%{transform:scale(.88);filter:saturate(.85)}50%{transform:scale(1.08);filter:saturate(1.25)}}
+@keyframes glint-drift{0%,100%{transform:translate(0,0);opacity:.5}50%{transform:translate(-7px,5px);opacity:1}}
+@keyframes waveform-pulse{0%,100%{transform:scaleY(.38);opacity:.45}50%{transform:scaleY(1);opacity:1}}
+@keyframes live-pulse{0%{box-shadow:0 0 0 0 #5de0c655}100%{box-shadow:0 0 0 6px #5de0c600}}
+@keyframes progress-glide{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
+@keyframes progress-sheen{0%,100%{background-position:100% 0}50%{background-position:0 0}}
+@media(max-width:560px){.analysis-progress{padding:12px}.progress-card{grid-template-columns:1fr;gap:12px}.progress-visual{grid-template-columns:72px 1fr;grid-template-rows:1fr auto;justify-items:center;min-height:88px;padding:8px 14px}.progress-orb{grid-row:1/3;width:64px;height:64px}.orb-core{width:29px;height:29px}.progress-wave{align-self:end;width:100%;height:19px;margin:0}.progress-visual-caption{align-self:start;margin-top:2px}.progress-info{gap:10px}.progress-head>strong{font-size:22px}}
+@media(prefers-reduced-motion:reduce){.analysis-progress::before,.orb-ring,.orb-core,.orb-glint,.progress-wave i,.live-indicator,.progress-track i::after{animation:none!important}.orb-core{opacity:.9}}
