@@ -367,7 +367,7 @@ function renderGenreAIResults(report){
  report.results.forEach(item=>{
   const card=document.createElement('article');card.className='genre-ai-result';
   const head=document.createElement('div');head.className='genre-ai-result-head';
-  const title=document.createElement('strong');title.textContent='Part '+item.index+' · '+fmt(item.start)+'–'+fmt(item.end);
+  const title=document.createElement('strong');title.textContent=(item.segmentType==='energy'?'Energy':'Drop')+' · Part '+item.index+' · '+fmt(item.start)+'–'+fmt(item.end);
   const stateLabel=document.createElement('span');stateLabel.className='genre-ai-state';stateLabel.textContent=item.status==='complete'?'已完成':item.status==='skipped'?'证据不足':'失败';
   head.append(title,stateLabel);card.appendChild(head);
   if(item.status==='complete'){
@@ -413,21 +413,36 @@ if(genreAiButton){
  genreAiButton.disabled=!(state.buffer&&state.analysis?.segments?.length);
  if(state.analysis?.genreAI)renderGenreAIResults(state.analysis.genreAI);
  genreAiButton.addEventListener('click',async()=>{
-  genreAiDebug('classification_started',{segmentCount:state.analysis.segments.length,audioDuration:state.buffer.duration,sampleRate:state.buffer.sampleRate,channels:state.buffer.numberOfChannels});
+  const targetSegments=state.analysis.segments.filter(segment=>segment&&['drop','energy'].includes(String(segment.type||'').toLowerCase()));
+  genreAiDebug('classification_started',{segmentCount:state.analysis.segments.length,targetSegmentCount:targetSegments.length,audioDuration:state.buffer.duration,sampleRate:state.buffer.sampleRate,channels:state.buffer.numberOfChannels});
   if(!window.SegmentGenreAI){statusNode.textContent='本地 AI 模块未加载，请刷新页面重试';return}
   if(!state.buffer||!state.analysis?.segments?.length){statusNode.textContent='请先载入并分析原始音频';return}
   genreAiButton.disabled=true;statusNode.textContent='正在初始化本地模型…';$('engineState').textContent='本地 AI 分类中';
   try{
    const report=await window.SegmentGenreAI.analyze({
     buffer:state.buffer,segments:state.analysis.segments,
+    onResult:(result,results)=>{
+     const completed=results.filter(item=>item.status==='complete').length;
+     const failed=results.filter(item=>item.status==='error').length;
+     state.analysis.genreAI={version:'discogs-effnet-browser-1.0',provider:'MTG Essentia.js / Discogs-EffNet',
+      model:'MTG Discogs-EffNet · 400 styles',execution:'browser-local',generatedAt:new Date().toISOString(),
+      results,diagnostics:{total:targetSegments.length,completed,failed,skipped:state.analysis.segments.length-targetSegments.length,
+       note:'Only Drop and High Energy segments are classified.'}};
+     renderGenreAIResults(state.analysis.genreAI);
+     statusNode.textContent='已完成 '+results.length+' / '+targetSegments.length+' 个目标片段 · 成功 '+completed+' · 失败 '+failed+'；结果已逐段显示';
+     genreAiDebug('segment_result_streamed',{segmentIndex:result.index,segmentType:result.segmentType,status:result.status,visibleResults:results.length});
+    },
     onProgress:event=>{
      if(event.phase==='loading')statusNode.textContent=event.message||'正在加载本地模型…';
-     else if(event.phase==='segment')statusNode.textContent='正在识别第 '+(event.index+1)+' / '+event.total+' 段 · '+fmt(event.segment.start)+'–'+fmt(event.segment.end);
-     else if(event.phase==='inference')statusNode.textContent='第 '+(event.index+1)+' / '+event.total+' 段 · 正在运行模型…';
+     else if(event.phase==='empty')statusNode.textContent=event.message;
+     else if(event.phase==='segment')statusNode.textContent='正在识别第 '+(event.index+1)+' / '+event.total+' 个目标片段 · '+fmt(event.segment.start)+'–'+fmt(event.segment.end);
+     else if(event.phase==='inference')statusNode.textContent='第 '+(event.index+1)+' / '+event.total+' 个目标片段 · 正在运行模型…';
     }
    });
    state.analysis.genreAI=report;genreAiDebug('classification_completed',{diagnostics:report.diagnostics,backend:report.results?.find(x=>x.backend)?.backend});renderGenreAIResults(report);
-   statusNode.textContent='本地识别完成：成功 '+report.diagnostics.completed+' 段，失败 '+report.diagnostics.failed+' 段。原始分段边界未修改。';
+   statusNode.textContent=report.diagnostics.total===0
+    ?'没有检测到 Drop 或 High Energy 片段；其他结构段落已按要求跳过。'
+    :'本地识别完成：成功 '+report.diagnostics.completed+' 个目标片段，失败 '+report.diagnostics.failed+' 个；其他结构段落已跳过，原始分段边界未修改。';
   }catch(error){
    genreAiDebug('classification_failed',{name:error.name,message:error.message,stack:error.stack||null});
    statusNode.textContent=error.name==='AbortError'?'本地 AI 分类已取消':'本地 AI 分类失败：'+error.message;
