@@ -368,7 +368,7 @@ $('aiBtn').addEventListener('click',async()=>{
    headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},
    body:JSON.stringify({model:$('model').value,temperature:.3,stream:true,messages:[
     {role:'system',content:'You are an electronic dance music arrangement analyst. Focus first on accurate time-based segmentation: Intro, Build-up, Pre-drop, Drop, Drop A/B or mid-drop switch, Breakdown, Bridge, Outro. Use supplied multi-feature interval evidence (RMS, Sub-bass, Bass, low-mid, mid, high-mid, air, spectral centroid, flux, flatness, rolloff and zero-crossing rate). Treat Foote-style self-similarity boundaries as candidate evidence; verify full-track coverage and do not invent boundaries from a beat grid. Also use energy trend, phrase alignment and within-Drop spectral changes. Distinguish measured facts from hypotheses. Never equate loudness alone with a Drop. A Drop hypothesis should be supported by multiple cues; a Build-up should show sustained rising tension/activity; a Breakdown should show a meaningful energy/texture release. For fake drops, distinguish a short drop-like tease followed by a clear energy/low-end pullback and a later sustained full-bass return from an ordinary pre-drop break. Use supplied fake_drop_events as candidate evidence, but do not call every brief energy dip a fakeout. Distinguish a filtered/partial tease, a short mini-drop that is cut off, and a two-stage real drop where bass stays present and the groove continues developing. Do not invent exact sound-design techniques, instruments, genre or section labels unsupported by the data. Analyze every supplied segment_style_profile independently: describe its low-end balance, brightness, spectral texture and motion; compare it with the rest of this track; and explicitly say when chroma, harmony or a trained genre model is missing. Treat descriptive acoustic tags as evidence, not proof of Riddim, Color Bass or Melodic Dubstep. Return a concise timecoded table with start/end, best label, confidence (low/medium/high), supporting evidence and uncertainty; then identify likely phrase/transition points and explain any ambiguous boundaries. Treat this browser DSP output as candidate evidence, not ground truth.'},
-    {role:'user',content:'Analyze this electronic track. Focus: '+$('focus').value+'\\nMeasured data and heuristic candidates:\\n'+JSON.stringify(payload)}
+    {role:'user',content:'Analyze this electronic track. Focus: '+$('focus').value+'\nMeasured data and heuristic candidates:\n'+JSON.stringify(payload)}
    ]})
   });
   if(!res.ok){let detail='';try{detail=(await res.text()).slice(0,500)}catch(_){}throw Error('HTTP '+res.status+(detail?' — '+detail:''))}
@@ -378,7 +378,7 @@ $('aiBtn').addEventListener('click',async()=>{
   while(!done){
    const chunk=await reader.read();done=chunk.done;
    buffer+=decoder.decode(chunk.value||new Uint8Array(),{stream:!done});
-   const events=buffer.split(/\\r?\\n/);buffer=events.pop()||'';
+   const events=buffer.split(/\r?\n/);buffer=events.pop()||'';
    for(const line of events){
     if(!line.startsWith('data:'))continue;
     const raw=line.slice(5).trim();if(!raw||raw==='[DONE]')continue;
