@@ -353,7 +353,7 @@ document.addEventListener('keydown',event=>{if(event.key==='Escape'&&settingsDia
 const developerToggle=$('developerModeToggle'),developerDetails=$('fakeDropDevDetails');
 const experimentalToggle=$('experimentalFakeDropToggle'),tuningOption=$('fakeDropTuningOption');
 const tuningToggle=$('fakeDropTuningToggle'),tuningDetails=$('fakeDropTuningDetails');
-const genreAiEnabledToggle=$('genreAiEnabledToggle'),genreAiPanel=$('genreAiPanel'),genreAiButton=$('genreAiBtn');
+const genreAiEnabledToggle=$('genreAiEnabledToggle'),genreAiPanel=$('genreAiPanel');
 try{developerToggle.checked=localStorage.getItem(DEVELOPER_MODE_KEY)==='true';experimentalToggle.checked=localStorage.getItem(EXPERIMENTAL_FAKE_DROP_KEY)==='true';tuningToggle.checked=localStorage.getItem(FAKE_DROP_TUNING_VISIBLE_KEY)==='true'}catch(_){}
 genreAiEnabledToggle.checked=false;
 function syncDeveloperControls(){
@@ -363,7 +363,8 @@ function syncDeveloperControls(){
  if(tuningDetails.hidden)tuningDetails.open=false;
  const genreAiVisible=developerToggle.checked&&genreAiEnabledToggle.checked;
  genreAiPanel.hidden=!genreAiVisible;
- if(genreAiButton)genreAiButton.disabled=!genreAiVisible||!(state.buffer&&state.analysis?.segments?.length);
+ const aiButton=$('genreAiBtn');
+ if(aiButton)aiButton.disabled=!genreAiVisible||!(state.buffer&&state.analysis?.segments?.length);
 }
 syncDeveloperControls();
 developerToggle.addEventListener('change',()=>{try{localStorage.setItem(DEVELOPER_MODE_KEY,String(developerToggle.checked))}catch(_){}syncDeveloperControls()});
