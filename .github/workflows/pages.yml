@@ -20,6 +20,15 @@ jobs:
         uses: actions/configure-pages@v5
         with:
           enablement: false
+      - name: Vendor Essentia.js runtime
+        run: |
+          npm pack essentia.js@0.1.3 --pack-destination /tmp
+          mkdir -p /tmp/essentia-package vendor/essentia
+          tar -xzf /tmp/essentia.js-0.1.3.tgz -C /tmp/essentia-package package/dist/essentia-wasm.umd.js package/dist/essentia.js-model.umd.js
+          cp /tmp/essentia-package/package/dist/essentia-wasm.umd.js vendor/essentia/
+          cp /tmp/essentia-package/package/dist/essentia.js-model.umd.js vendor/essentia/
+          test -s vendor/essentia/essentia-wasm.umd.js
+          test -s vendor/essentia/essentia.js-model.umd.js
       - name: Upload site artifact
         uses: actions/upload-pages-artifact@v3
         with:
