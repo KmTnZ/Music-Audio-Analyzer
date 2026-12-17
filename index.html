@@ -17,7 +17,7 @@
   <script src="./src/audio-library.js" defer></script>
   <script src="./src/genre-ai-labels.js?v=1" defer></script>
   <script src="./src/segment-genre-ai.js?v=3" defer></script>
-  <script src="./src/app.js?v=minimal-progress-1" defer></script>
+  <script src="./src/app.js?v=ai-debug-1" defer></script>
 </head>
 <body>
 <a class="skip-link" href="#main-content">跳转到主要内容</a>
@@ -88,7 +88,7 @@
         <p class="body-copy">使用 MTG Discogs-EffNet 400 类音乐风格模型。模型在浏览器本地运行，只分析现有分段，不预测或修改边界。</p>
         <div class="notice genre-ai-local-notice"><strong>无需登录 · 无 API Key · 无推理费用</strong><br>首次使用需从模型托管源下载约 45.5 MB 权重；浏览器可能缓存模型。音频片段不会上传到推理服务器。模型运行需要网络连接。</div>
         <button id="genreAiBtn" class="button button-primary full-width" type="button" disabled>开始本地 AI 分类</button>
-        <p id="genreAiStatus" class="status-line" role="status" aria-live="polite">载入并完成音频分析后可用。首次运行需要下载模型。</p>
+        <p id="genreAiStatus" class="status-line" role="status" aria-live="polite">载入并完成音频分析后可用。首次运行需要下载模型。</p><div class="genre-ai-debug-toolbar"><button id="copyGenreAiDebugBtn" class="button" type="button">复制调试信息</button><span id="genreAiDebugStatus" class="subtle" role="status" aria-live="polite">记录分类全过程，不包含音频或 API Key</span></div>
         <div id="genreAiResults" class="genre-ai-results"><p class="empty-hint">AI 识别结果会按原始分段顺序显示在这里。</p></div>
         <p class="genre-ai-model-footnote">模型来源：MTG Discogs-EffNet / Essentia.js。输出为 400 类标签的模型分数，并非校准概率。其 taxonomy 不覆盖所有 EDM 微流派。模型权重 CC BY-NC-SA 4.0；Essentia.js AGPL-3.0。</p>
       </section>
