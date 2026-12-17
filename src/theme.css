@@ -621,7 +621,7 @@ canvas{
 }
 html{background:var(--ma-bg)}
 body,button,input,select,textarea{
-  font-family:"Anthropic Sans","Roboto","Arial","Helvetica Neue",sans-serif;
+  font-family:"Anthropic Sans","Roboto","Arial","Helvetica Neue","MA FangSong","Noto Serif CJK SC","Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif;
   font-synthesis:weight;
   letter-spacing:0;
 }
@@ -630,7 +630,7 @@ body,button,input,select,textarea{
   font-synthesis:weight;
 }
 :lang(zh),:lang(ja){
-  font-family:"Anthropic Sans","MA FangSong","FangSong","仿宋","STFangsong","Noto Serif CJK SC","Noto Serif JP",serif;
+  font-family:"Anthropic Sans","MA FangSong","FangSong","仿宋","STFangsong","Noto Serif CJK SC","Noto Serif JP","Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",serif;
 }
 :lang(ko){
   font-family:"Noto Serif KR","Noto Serif CJK KR","Batang","AppleMyungjo",serif;
