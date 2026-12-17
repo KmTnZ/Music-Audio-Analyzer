@@ -1,6 +1,6 @@
 (()=>{'use strict';
 const $=id=>document.getElementById(id);
-const state={file:null,buffer:null,analysis:null,tracks:[],cancel:false,progress:null,libraryId:null,loadToken:0,analysisRunning:false,fakeDropSettings:null,structureStream:{lastSegments:[],history:[],updates:0}};
+const state={file:null,buffer:null,analysis:null,tracks:[],cancel:false,progress:null,libraryId:null,loadToken:0,fakeDropSettings:null};
 const FAKE_DROP_STORAGE_KEY='music-analyzer.fake-drop-settings.v2';
 const DEVELOPER_MODE_KEY='music-analyzer.developer-mode.v1';
 const EXPERIMENTAL_FAKE_DROP_KEY='music-analyzer.experimental-fake-drop.v1';
@@ -92,27 +92,7 @@ async function decode(file){
  const ctx=new Ctx();try{return await ctx.decodeAudioData(await file.arrayBuffer())}finally{ctx.close().catch(()=>{})}
 }
 function drawWave(buffer){const c=$('wave'),ctx=c.getContext('2d'),w=c.width,h=c.height;ctx.clearRect(0,0,w,h);ctx.fillStyle='#0b101a';ctx.fillRect(0,0,w,h);ctx.strokeStyle='#263249';ctx.beginPath();ctx.moveTo(0,h/2);ctx.lineTo(w,h/2);ctx.stroke();const ch=buffer.getChannelData(0),step=Math.max(1,Math.floor(ch.length/w));ctx.strokeStyle='#8b7cff';ctx.lineWidth=1;ctx.beginPath();for(let x=0;x<w;x++){let lo=1,hi=-1;for(let j=0;j<step;j++){const v=ch[x*step+j]||0;if(v<lo)lo=v;if(v>hi)hi=v}ctx.moveTo(x,(1-hi)*h/2);ctx.lineTo(x,(1-lo)*h/2)}ctx.stroke()}
-function renderFrameStream(frames,processed,total){
- const count=frames.length,visible=frames.slice(-120),host=$('frameStreamRows');
- $('frameStreamCount').textContent=count.toLocaleString()+' / '+total.toLocaleString()+' frames';
- $('frameOutputCount').textContent=count.toLocaleString();
- $('frameVisibleCount').textContent=visible.length.toLocaleString();
- const recent=frames.slice(-Math.min(120,count));
- const avg=key=>recent.length?recent.reduce((sum,f)=>sum+(Number(f[key])||0),0)/recent.length:0;
- $('frameLiveRms').textContent=recent.length?avg('rms').toFixed(4):'—';
- $('frameLiveBass').textContent=recent.length?(avg('sub')+avg('bass')).toFixed(3):'—';
- host.innerHTML='';
- if(!visible.length){const row=document.createElement('tr');const cell=document.createElement('td');cell.colSpan=9;cell.className='empty-hint';cell.textContent='等待第一批帧数据';row.appendChild(cell);host.appendChild(row);return}
- const firstIndex=count-visible.length;
- visible.forEach((f,i)=>{
-  const row=document.createElement('tr');
-  const values=[(firstIndex+i+1).toLocaleString(),fmt(f.t),Number(f.rms||0).toFixed(4),Number(f.low||0).toFixed(3),Number(f.mid||0).toFixed(3),Number(f.high||0).toFixed(3),(Number(f.sub||0)+Number(f.bass||0)).toFixed(3),Math.round(f.centroid||0)+' Hz',Number(f.flux||0).toFixed(4)];
-  values.forEach((value,j)=>{const cell=document.createElement('td');cell.textContent=value;if(j===0)cell.className='frame-index';row.appendChild(cell)});
-  host.appendChild(row);
- });
- drawEnergy(frames,state.buffer?.duration||audio.duration||0,frames[frames.length-1]?.t||0);
-}
-function drawEnergy(frames,duration=state.buffer?.duration||audio.duration||0,processedTime=duration){const c=$('energy'),ctx=c.getContext('2d'),w=c.width,h=c.height,total=Math.max(.001,duration||frames[frames.length-1]?.t||1);ctx.clearRect(0,0,w,h);ctx.fillStyle='#0b101a';ctx.fillRect(0,0,w,h);for(let i=1;i<4;i++){ctx.strokeStyle='#222c40';ctx.beginPath();ctx.moveTo(0,h*i/4);ctx.lineTo(w,h*i/4);ctx.stroke()}const series=[['rms','#8b7cff'],['low','#35d6c4'],['mid','#5b9dff'],['high','#ffbd69']];series.forEach(([key,color])=>{ctx.strokeStyle=color;ctx.lineWidth=2;ctx.beginPath();frames.forEach((f,i)=>{const x=clamp((Number(f.t)||0)/total)*w,y=h-8-clamp(f[key])*(h-16);i?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.stroke()});const cursor=clamp((Number(processedTime)||0)/total)*w;ctx.strokeStyle='#f5f2ff';ctx.lineWidth=1.5;ctx.setLineDash([4,4]);ctx.beginPath();ctx.moveTo(cursor,5);ctx.lineTo(cursor,h-5);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle='#e6e0ff';ctx.font='11px system-ui';ctx.fillText(fmt(processedTime),Math.min(w-48,Math.max(4,cursor+5)),13);ctx.fillStyle='#8795ad';ctx.font='10px system-ui';for(let tick=0;tick<=4;tick++){const x=w*tick/4;const label=fmt(total*tick/4);ctx.fillText(label,Math.min(w-34,Math.max(2,x-12)),h-2)}}
+function drawEnergy(frames){const c=$('energy'),ctx=c.getContext('2d'),w=c.width,h=c.height;ctx.clearRect(0,0,w,h);ctx.fillStyle='#0b101a';ctx.fillRect(0,0,w,h);for(let i=1;i<4;i++){ctx.strokeStyle='#222c40';ctx.beginPath();ctx.moveTo(0,h*i/4);ctx.lineTo(w,h*i/4);ctx.stroke()}const series=[['rms','#8b7cff'],['low','#35d6c4'],['mid','#5b9dff'],['high','#ffbd69']];series.forEach(([key,color])=>{ctx.strokeStyle=color;ctx.lineWidth=2;ctx.beginPath();frames.forEach((f,i)=>{const x=i/(frames.length-1||1)*w,y=h-8-clamp(f[key])* (h-16);i?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.stroke()})}
 function seekTo(time){if(!Number.isFinite(audio.duration)||!audio.duration)return;audio.currentTime=clamp(time,0,audio.duration);updatePlayheads()}
 function setupPlayheads(){
  document.querySelectorAll('canvas.waveform,canvas.chart').forEach(canvas=>{
@@ -156,81 +136,6 @@ function estimateTempo(envelope,frameRate){
  while(bpm>190)bpm/=2;
  return{bpm:Math.round(bpm*10)/10,confidence:clamp(best,0,1),lag:bestLag,runnerUp:Math.max(0,second)};
 }
-function resetStructureStream(){
- state.structureStream={lastSegments:[],history:[],updates:0};
- $('structureStreamState').textContent='等待结构算法';
- $('structureStreamTime').textContent='00:00';
- $('structureStreamSegments').textContent='0';
- $('structureStreamRevisions').textContent='0';
- $('structureStreamLog').innerHTML='<p class="empty-hint">帧特征提取完成后，将按真实算法执行顺序展示中间检查点</p>';
-}
-function compareStructureSnapshots(previous,current){
- const unmatched=[...previous],added=[],adjusted=[],withdrawn=[];
- current.forEach(next=>{
-  let best=-1,bestOverlap=0;
-  unmatched.forEach((old,i)=>{
-   if(old.type!==next.type)return;
-   const overlap=Math.max(0,Math.min(old.end,next.end)-Math.max(old.start,next.start));
-   const union=Math.max(old.end,next.end)-Math.min(old.start,next.start);
-   const ratio=union>0?overlap/union:0;
-   if(ratio>bestOverlap){bestOverlap=ratio;best=i}
-  });
-  if(best<0||bestOverlap<0.28){added.push(next);return}
-  const old=unmatched.splice(best,1)[0];
-  if(Math.abs(old.start-next.start)>1.0||Math.abs(old.end-next.end)>1.0)adjusted.push({from:old,to:next});
- });
- withdrawn.push(...unmatched);
- return{added,adjusted,withdrawn};
-}
-function pushStructureStreamLog(message,kind='change'){
- const stream=state.structureStream;
- stream.history.unshift({message,kind});
- stream.history=stream.history.slice(0,14);
- const host=$('structureStreamLog');host.innerHTML='';
- stream.history.forEach(item=>{
-  const row=document.createElement('div');row.className='structure-log-item '+item.kind;
-  const marker=document.createElement('i');marker.setAttribute('aria-hidden','true');
-  const text=document.createElement('span');text.textContent=item.message;
-  row.append(marker,text);host.appendChild(row);
- });
-}
-function renderStructureCheckpoint(checkpoint,duration){
- const snapshot=checkpoint.snapshot||{},segments=snapshot.segments||[],candidates=snapshot.candidates||[],selected=snapshot.selected||[];
- const timeline=$('timeline');timeline.innerHTML='';
- const total=Math.max(.001,duration||1),colors={intro:'#4776b8',build:'#6557b6',drop:'#a64760',break:'#287e79',outro:'#4776b8',main:'#46546d',fake_drop:'#e39a3b',fakeout_gap:'#8e7652'};
- if(segments.length){
-  segments.forEach(s=>{const el=document.createElement('button');el.className='segment provisional '+s.type;el.style.left=s.start/total*100+'%';el.style.width=(s.end-s.start)/total*100+'%';el.style.background=colors[s.type]||colors.main;el.title=(STRUCTURE_STAGE_LABELS[checkpoint.stage]||checkpoint.stage)+' · '+s.label+' · '+fmt(s.start)+'–'+fmt(s.end);const label=document.createElement('span');label.textContent=s.label;el.appendChild(label);el.addEventListener('click',()=>{seekTo(s.start);audio.play().catch(()=>{})});timeline.appendChild(el)});
- }else{
-  if(checkpoint.stage==='global'){
-   const kept=new Set(selected.map(p=>p.index));
-   candidates.filter(p=>!kept.has(p.index)).forEach(p=>{const marker=document.createElement('i');marker.className='structure-boundary-marker rejected';marker.style.left=clamp((Number(p.time)||0)/total)*100+'%';marker.title='全局优化剔除候选 · '+fmt(p.time)+' · score '+Number(p.score||0).toFixed(2);timeline.appendChild(marker)});
-  }
-  const points=checkpoint.stage==='novelty'?candidates:selected;
-  points.forEach(p=>{const marker=document.createElement('i');marker.className='structure-boundary-marker '+(checkpoint.stage==='novelty'?'candidate':'selected');marker.style.left=clamp((Number(p.time)||0)/total)*100+'%';marker.title=(checkpoint.stage==='novelty'?'边界候选 ':'全局保留边界 ')+fmt(p.time)+' · '+Math.round((p.confidence||0)*100)+'%';timeline.appendChild(marker)});
- }
- if(snapshot.fakeDrops?.length){
-  snapshot.fakeDrops.forEach(event=>{for(const [time,kind] of [[event.teaseStart,'tease'],[event.collapseTime,'collapse'],[event.realDropStart,'real']]){const marker=document.createElement('i');marker.className='structure-boundary-marker fake-'+kind;marker.style.left=clamp(time/total)*100+'%';marker.title='Fake Drop '+kind+' · '+fmt(time);timeline.appendChild(marker)}});
- }
- ensureTimelinePlayhead();updatePlayheads();
- const stream=state.structureStream;stream.updates++;
- $('structureStreamState').textContent='正在执行 · 第 '+stream.updates+' 阶段';
- $('structureStreamTime').textContent=fmt(duration)+' / '+fmt(duration);
- $('structureStreamSegments').textContent=String(segments.length||selected.length||candidates.length);
- if(['novelty','global','classify','fake-drop','evolution','fake-refine','evolution-refine','complete'].includes(checkpoint.stage))$('structureStreamRevisions').textContent=String(Number($('structureStreamRevisions').textContent||0)+(checkpoint.stage==='novelty'?candidates.length:checkpoint.stage==='global'?selected.length:0));
- pushStructureStreamLog((STRUCTURE_STAGE_LABELS[checkpoint.stage]||checkpoint.stage)+'：'+checkpoint.detail,checkpoint.stage==='complete'?'final':checkpoint.stage==='fake-drop'||checkpoint.stage==='evolution'?'adjusted':'added');
-}
-
-function finalizeStructureStream(a){
- const stream=state.structureStream,finalSegments=a.segments||[];
- const change=compareStructureSnapshots(stream.lastSegments,finalSegments);
- if(change.added.length)pushStructureStreamLog('最终复核新增 '+change.added.length+' 个区间','added');
- if(change.adjusted.length)pushStructureStreamLog('最终复核调整 '+change.adjusted.length+' 个区间边界','adjusted');
- if(change.withdrawn.length)pushStructureStreamLog('最终复核撤回 '+change.withdrawn.length+' 个临时候选','withdrawn');
- pushStructureStreamLog('全曲复核完成：'+finalSegments.length+' 个最终区间 · Fake Drop / Drop Evolution 已纳入最终结果','final');
- $('structureStreamState').textContent='最终结果已收敛';
- $('structureStreamTime').textContent=fmt(a.duration)+' / '+fmt(a.duration);
- $('structureStreamSegments').textContent=String(finalSegments.length);
-}
 async function analyze(buffer){
  const sr=buffer.sampleRate,dur=buffer.duration,channels=Array.from({length:buffer.numberOfChannels||1},(_,i)=>buffer.getChannelData(i)),N=2048,hop=1024,total=Math.max(1,Math.floor((buffer.length-N)/hop)),frames=[];let prev=null,peaks=[],rmsSum=0,rmsMin=1,rmsMax=0;const fftInput=new Float32Array(N);
  const maxFrames=Math.min(total,30000),batch=80;
@@ -238,7 +143,7 @@ async function analyze(buffer){
   if(state.cancel)throw Error('Analysis cancelled.');
   const end=Math.min(maxFrames,start+batch);
   for(let f=start;f<end;f++){const offset=f*hop;let sum=0,crossings=0,previousSample=0;for(let k=0;k<N;k++){let sample=0,channelPower=0;for(let c=0;c<channels.length;c++){const channelSample=channels[c][offset+k]||0;sample+=channelSample;channelPower+=channelSample*channelSample}sample/=channels.length;fftInput[k]=sample;sum+=channelPower/channels.length;if(k&&((sample>=0)!==(previousSample>=0)))crossings++;previousSample=sample}const rms=Math.sqrt(sum/N);const spec=fftMagnitudes(fftInput);let totalE=0,sub=0,bass=0,lowMid=0,midFine=0,highMid=0,air=0,cent=0,flux=0,logMagnitude=0,cumulative=0,rolloff=0;const chromaPower=new Float64Array(12);for(let b=1;b<spec.length;b++){const hz=b*sr/N,v=spec[b],power=v*v;totalE+=v;cent+=hz*v;logMagnitude+=Math.log(v+1e-9);if(hz<60)sub+=power;else if(hz<150)bass+=power;else if(hz<500)lowMid+=power;else if(hz<2000)midFine+=power;else if(hz<6000)highMid+=power;else air+=power;if(hz>=65&&hz<=5000){const midi=Math.round(69+12*Math.log2(hz/440)),pitchClass=((midi%12)+12)%12;chromaPower[pitchClass]+=power}if(prev)flux+=Math.max(0,v-prev[b])}for(let b=1;b<spec.length;b++){cumulative+=spec[b];if(!rolloff&&cumulative>=totalE*.85)rolloff=b*sr/N}cent=totalE?cent/totalE:0;const chromaTotal=chromaPower.reduce((sum,value)=>sum+value,0),chroma=Array.from(chromaPower,value=>chromaTotal?value/chromaTotal:0);const norm=Math.max(1e-9,Math.sqrt(sub+bass+lowMid+midFine+highMid+air)),flatness=Math.exp(logMagnitude/(spec.length-1))/(totalE/(spec.length-1)+1e-9);const item={t:offset/sr,rms,low:Math.sqrt(sub+bass+lowMid)/norm,mid:Math.sqrt(midFine)/norm,high:Math.sqrt(highMid+air)/norm,sub:Math.sqrt(sub)/norm,bass:Math.sqrt(bass)/norm,lowMid:Math.sqrt(lowMid)/norm,highMid:Math.sqrt(highMid)/norm,air:Math.sqrt(air)/norm,centroid:cent,flux:prev?flux/(totalE+1e-9):0,flatness,rolloff:rolloff/(sr/2),zcr:crossings/(N-1),chroma};frames.push(item);prev=spec;rmsSum+=rms;rmsMin=Math.min(rmsMin,rms);rmsMax=Math.max(rmsMax,rms);if(item.flux>0)peaks.push(item.t)}
-  renderFrameStream(frames,end,maxFrames);progress(8+end/maxFrames*66,'Extracting acoustic features',`Processing frame ${end.toLocaleString()} of ${maxFrames.toLocaleString()} · ${frames.length.toLocaleString()} frame records visible`,'RMS · spectrum · frequency bands');await yieldUI();
+  progress(8+start/maxFrames*66,'Extracting acoustic features',`Processing frame ${end.toLocaleString()} of ${maxFrames.toLocaleString()}`,'RMS · spectrum · frequency bands');await yieldUI();
  }
  progress(78,'Estimating tempo and events','Finding onset intervals and rhythmic repetition','Rhythm analysis');await yieldUI();
  const fluxValues=frames.map(f=>f.flux),ordered=[...fluxValues].sort((a,b)=>a-b),median=ordered[Math.floor(ordered.length*.5)]||0,mad=[...fluxValues].map(v=>Math.abs(v-median)).sort((a,b)=>a-b)[Math.floor(ordered.length*.5)]||0;
@@ -279,7 +184,7 @@ function renderSegmentStyles(a){
   card.append(top,title,tags,metrics,tonal,evidence,confidence,note);host.appendChild(card);
  });
 }
-function renderResults(a){if($('fakeDropCandidateCount'))$('fakeDropCandidateCount').textContent=String(a.structure?.fakeDrops?.length||0);if(!Array.isArray(a.segments)||!a.segments.length)a.segments=[{start:0,end:a.duration,type:'main',label:'Full-track fallback · structure unavailable',confidence:.2,evidence:['结构分段引擎未返回有效区间；当前显示全曲连续兜底区间']}];$('tempo').textContent=a.bpm||'—';$('tempoConfidence').textContent=a.bpm?(a.tempoConfidence>=.55?'较明显的节奏周期':'节奏周期较弱'):'未检测到稳定节奏';$('tempo').title='基于起音强度自相关估计；置信程度 '+Math.round((a.tempoConfidence||0)*100)+'%。复杂切分与半拍/双倍速度可能造成歧义。';$('durationMetric').textContent=a.duration.toFixed(1);$('rms').textContent=a.avgRms.toFixed(3);$('dyn').textContent=a.dynamicRangeDb.toFixed(1);drawEnergy(a.frames,a.duration,a.duration);const t=$('timeline');t.innerHTML='';a.segments.forEach(s=>{const el=document.createElement('button');el.className='segment '+s.type;el.style.left=s.start/a.duration*100+'%';el.style.width=(s.end-s.start)/a.duration*100+'%';el.style.background=({intro:'#4776b8',build:'#6557b6',drop:'#a64760',break:'#287e79',outro:'#4776b8',main:'#46546d',fake_drop:'#e39a3b',fakeout_gap:'#8e7652'})[s.type];el.title=s.label+' · '+fmt(s.start)+'–'+fmt(s.end)+' · relative contrast '+Math.round(s.confidence*100)+'%';el.innerHTML='<span>'+s.label+'</span>';el.addEventListener('click',()=>{seekTo(s.start);audio.play().catch(()=>{})});t.appendChild(el)});ensureTimelinePlayhead();updatePlayheads();renderSegmentStyles(a);$('events').innerHTML='';const merged=[...(a.structure?.microEvents||[]),...a.events.slice(0,18).map(e=>({...e,label:'Onset candidate',confidence:e.confidence||.35}))].sort((x,y)=>x.time-y.time);merged.slice(0,64).forEach(e=>{const row=document.createElement('div');row.className='event-row';const title=document.createElement('span');title.textContent=e.label||'Event candidate';const detail=document.createElement('span');detail.className='event-details';detail.textContent=['fake_drop_candidate','fake_drop_sequence_candidate'].includes(e.type)?fmt(e.teaseStart)+' tease → '+fmt(e.collapseTime)+' cut → '+fmt(e.realDropStart)+' real Drop · '+Math.round((e.confidence||0)*100)+'%':fmt(e.time)+' · '+Math.round((e.confidence||0)*100)+'%';row.append(title,detail);row.addEventListener('click',()=>{seekTo(e.time);audio.play().catch(()=>{})});$('events').appendChild(row)});$('results')?.classList.remove('hidden');$('aiBtn').disabled=false;$('addTrackBtn').disabled=false;$('downloadReportBtn').disabled=false}
+function renderResults(a){if($('fakeDropCandidateCount'))$('fakeDropCandidateCount').textContent=String(a.structure?.fakeDrops?.length||0);if(!Array.isArray(a.segments)||!a.segments.length)a.segments=[{start:0,end:a.duration,type:'main',label:'Full-track fallback · structure unavailable',confidence:.2,evidence:['结构分段引擎未返回有效区间；当前显示全曲连续兜底区间']}];$('tempo').textContent=a.bpm||'—';$('tempoConfidence').textContent=a.bpm?(a.tempoConfidence>=.55?'较明显的节奏周期':'节奏周期较弱'):'未检测到稳定节奏';$('tempo').title='基于起音强度自相关估计；置信程度 '+Math.round((a.tempoConfidence||0)*100)+'%。复杂切分与半拍/双倍速度可能造成歧义。';$('durationMetric').textContent=a.duration.toFixed(1);$('rms').textContent=a.avgRms.toFixed(3);$('dyn').textContent=a.dynamicRangeDb.toFixed(1);drawEnergy(a.frames);const t=$('timeline');t.innerHTML='';a.segments.forEach(s=>{const el=document.createElement('button');el.className='segment '+s.type;el.style.left=s.start/a.duration*100+'%';el.style.width=(s.end-s.start)/a.duration*100+'%';el.style.background=({intro:'#4776b8',build:'#6557b6',drop:'#a64760',break:'#287e79',outro:'#4776b8',main:'#46546d',fake_drop:'#e39a3b',fakeout_gap:'#8e7652'})[s.type];el.title=s.label+' · '+fmt(s.start)+'–'+fmt(s.end)+' · relative contrast '+Math.round(s.confidence*100)+'%';el.innerHTML='<span>'+s.label+'</span>';el.addEventListener('click',()=>{seekTo(s.start);audio.play().catch(()=>{})});t.appendChild(el)});ensureTimelinePlayhead();updatePlayheads();renderSegmentStyles(a);$('events').innerHTML='';const merged=[...(a.structure?.microEvents||[]),...a.events.slice(0,18).map(e=>({...e,label:'Onset candidate',confidence:e.confidence||.35}))].sort((x,y)=>x.time-y.time);merged.slice(0,64).forEach(e=>{const row=document.createElement('div');row.className='event-row';const title=document.createElement('span');title.textContent=e.label||'Event candidate';const detail=document.createElement('span');detail.className='event-details';detail.textContent=['fake_drop_candidate','fake_drop_sequence_candidate'].includes(e.type)?fmt(e.teaseStart)+' tease → '+fmt(e.collapseTime)+' cut → '+fmt(e.realDropStart)+' real Drop · '+Math.round((e.confidence||0)*100)+'%':fmt(e.time)+' · '+Math.round((e.confidence||0)*100)+'%';row.append(title,detail);row.addEventListener('click',()=>{seekTo(e.time);audio.play().catch(()=>{})});$('events').appendChild(row)});$('results')?.classList.remove('hidden');$('aiBtn').disabled=false;$('addTrackBtn').disabled=false;$('downloadReportBtn').disabled=false}
 function persistFakeDropSettings(){try{localStorage.setItem(FAKE_DROP_STORAGE_KEY,JSON.stringify(state.fakeDropSettings))}catch(error){status('参数无法写入本地存储：'+error.message)}}
 function renderFakeDropControls(){
  const host=$('fakeDropControls');if(!host)return;host.innerHTML='';
@@ -318,9 +223,9 @@ function scheduleFakeDropPreview(){
  if(!state.analysis||!state.analysis.frames?.length){$('fakeDropTuningStatus').textContent='参数已保存；载入并分析音频后即可实时预览';return}
  $('fakeDropTuningStatus').textContent='正在根据当前参数重新计算 Fake Drop…';
  clearTimeout(fakeDropPreviewTimer);
- fakeDropPreviewTimer=setTimeout(async()=>{
+ fakeDropPreviewTimer=setTimeout(()=>{
   try{
-   const a=state.analysis;const edm=await window.EDMStructure.analyze(a,state.fakeDropSettings,async checkpoint=>{renderStructureCheckpoint(checkpoint,a.duration);await yieldUI()});a.structure=edm;a.segments=edm.segments||a.segments;
+   const a=state.analysis;const edm=window.EDMStructure.analyze(a,state.fakeDropSettings);a.structure=edm;a.segments=edm.segments||a.segments;
    if(window.SegmentStyle)a.segmentStyles=window.SegmentStyle.analyze(a.segments,a.structure,a);
    renderResults(a);$('fakeDropTuningStatus').textContent='已实时更新 · '+(edm.fakeDrops?.length||0)+' 个 Fake Drop 候选';
   }catch(error){$('fakeDropTuningStatus').textContent='预览失败：'+error.message}
@@ -344,22 +249,17 @@ async function loadFile(file,options={}){
   $('fileDuration').textContent=fmt(state.buffer.duration);$('durationMetric').textContent=state.buffer.duration.toFixed(1);drawWave(state.buffer);
   $('analyzeBtn').disabled=false;$('engineState').textContent='自动分析中';status('音频已载入，正在自动解析…'+libraryWarning);
   await runAnalysis();if(libraryWarning)status($('generalStatus').textContent+' '+libraryWarning);
- }catch(error){if(token!==state.loadToken)return;state.buffer=null;$('analyzeBtn').disabled=!state.file;$('engineState').textContent='解码失败';status('音频解码失败：'+error.message+'。可以点击「开始分析」重试解码。')}
+ }catch(error){if(token!==state.loadToken)return;status('音频解码失败：'+error.message);$('engineState').textContent='解码失败'}
 }
 async function runAnalysis(){
- if(state.analysisRunning)return;
- if(!state.buffer&&!state.file){status('请先上传音频或从 Library 载入音频');return}
- state.analysisRunning=true;state.cancel=false;resetStructureStream();$('analyzeBtn').disabled=true;$('engineState').textContent='准备分析';ensureProgress();progress(1,'Preparing audio','Checking audio decoding state','Initializing');
+ if(!state.buffer)return;
+ state.cancel=false;$('analyzeBtn').disabled=true;$('engineState').textContent='分析中';ensureProgress();progress(2,'Preparing audio','Reading decoded audio buffer','Initializing');
  try{
-  await yieldUI();
-  if(!state.buffer){progress(3,'Decoding audio','Retrying browser audio decoding','Decode');state.buffer=await decode(state.file);$('fileDuration').textContent=fmt(state.buffer.duration);$('durationMetric').textContent=state.buffer.duration.toFixed(1);drawWave(state.buffer)}
-  if(!state.buffer)throw Error('音频尚未成功解码，请重新选择文件');
-  $('engineState').textContent='分析中';progress(5,'Analyzing audio','Extracting frames and acoustic features','Feature extraction');
   await yieldUI();const a=await analyze(state.buffer);if(state.cancel)throw Error('Analysis cancelled.');
   let structureWarning='';
   if(window.EDMStructure){
    try{
-    const edm=await window.EDMStructure.analyze(a,state.fakeDropSettings,async checkpoint=>{renderStructureCheckpoint(checkpoint,a.duration);await yieldUI()});a.structure=edm;
+    const edm=window.EDMStructure.analyze(a,state.fakeDropSettings);a.structure=edm;
     if(Array.isArray(edm.segments)&&edm.segments.length){
      a.segments=edm.segments;
     }else{
@@ -370,13 +270,13 @@ async function runAnalysis(){
    }catch(error){a.segments=[{start:0,end:a.duration,type:'main',label:'Full-track fallback · structure error',confidence:.2,evidence:['结构分析异常：'+error.message]}];a.structure={microEvents:[],fakeDrops:[],diagnostics:{continuous:true,coverage:a.duration,duration:a.duration,error:error.message}};structureWarning='结构分析出现异常，已保留全曲连续显示：'+error.message}
   }else{a.segments=[{start:0,end:a.duration,type:'main',label:'Full-track fallback · engine unavailable',confidence:.2,evidence:['EDM structure engine 未加载']}];a.structure={microEvents:[],fakeDrops:[],diagnostics:{continuous:true,coverage:a.duration,duration:a.duration}};structureWarning='结构分析模块未加载，已显示全曲兜底区间'}
   if(window.SegmentStyle){progress(97,'Building segment style profiles','Comparing each section against the full-track acoustic baseline','Segment style analysis');a.segmentStyles=window.SegmentStyle.analyze(a.segments,a.structure,a);}
-  state.analysis=a;renderResults(a);finalizeStructureStream(a);progress(100,'Analysis complete','Your local feature extraction is ready','Complete');
+  state.analysis=a;renderResults(a);progress(100,'Analysis complete','Your local feature extraction is ready','Complete');
   $('engineState').textContent=structureWarning?'分析完成 · 分段降级':'分析完成';
   status('分析完成 · '+a.frameCount.toLocaleString()+' frames processed'+(structureWarning?' · '+structureWarning:''));
   if(state.libraryId&&window.AudioLibrary)window.AudioLibrary.update(state.libraryId,{duration:a.duration,bpm:a.bpm,segmentCount:a.segments.length,analyzedAt:Date.now()}).then(refreshLibrary).catch(()=>{});
   await new Promise(resolve=>setTimeout(resolve,650));hideProgress();
  }catch(error){hideProgress();status(error.message==='Analysis cancelled.'?'分析已取消':'分析失败：'+error.message);$('engineState').textContent='等待分析'}
- finally{state.analysisRunning=false;$('analyzeBtn').disabled=!state.buffer&&!state.file;if(!state.buffer&&state.file)$('engineState').textContent='等待重试'}
+ finally{$('analyzeBtn').disabled=!state.buffer}
 }
 function download(name,data,type){const blob=new Blob([data],{type}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 $('chooseBtn').addEventListener('click',()=>fileInput.click());$('openLibraryBtn').addEventListener('click',openLibrary);$('closeLibraryBtn').addEventListener('click',closeLibrary);$('libraryDialog').addEventListener('click',event=>{if(event.target===$('libraryDialog'))closeLibrary()});$('libraryDialog').addEventListener('close',()=>{$('libraryDialog').classList.add('hidden')});$('clearLibraryBtn').addEventListener('click',async()=>{if(!window.confirm('确定删除 Library 中的全部音频文件？此操作无法撤销。'))return;try{await window.AudioLibrary.clear();if(state.libraryId)state.libraryId=null;await refreshLibrary();status('本地 Library 已清空')}catch(error){status('清空 Library 失败：'+error.message)}});drop.addEventListener('click',e=>{if(e.target.closest('button'))return;fileInput.click()});fileInput.addEventListener('change',e=>{const file=e.target.files[0];if(file)loadFile(file,{saveToLibrary:true});fileInput.value=''});['dragenter','dragover'].forEach(n=>drop.addEventListener(n,e=>{e.preventDefault();drop.classList.add('drag')}));['dragleave','drop'].forEach(n=>drop.addEventListener(n,e=>{e.preventDefault();drop.classList.remove('drag')}));drop.addEventListener('drop',e=>{const file=e.dataTransfer.files[0];if(file)loadFile(file,{saveToLibrary:true})});$('analyzeBtn').addEventListener('click',runAnalysis);
@@ -401,7 +301,7 @@ try{developerToggle.checked=localStorage.getItem(DEVELOPER_MODE_KEY)==='true';ex
 function syncDeveloperControls(){developerDetails.hidden=!developerToggle.checked;tuningOption.hidden=!developerToggle.checked||!experimentalToggle.checked;tuningDetails.hidden=!developerToggle.checked||!experimentalToggle.checked||!tuningToggle.checked;if(tuningDetails.hidden)tuningDetails.open=false}
 syncDeveloperControls();
 developerToggle.addEventListener('change',()=>{try{localStorage.setItem(DEVELOPER_MODE_KEY,String(developerToggle.checked))}catch(_){}syncDeveloperControls()});
-experimentalToggle.addEventListener('change',async()=>{try{localStorage.setItem(EXPERIMENTAL_FAKE_DROP_KEY,String(experimentalToggle.checked))}catch(_){}syncDeveloperControls();if(state.analysis?.frames?.length){try{const current=state.analysis;const edm=await window.EDMStructure.analyze(current,state.fakeDropSettings,async checkpoint=>{renderStructureCheckpoint(checkpoint,current.duration);await yieldUI()});current.structure=edm;current.segments=edm.segments||current.segments;if(window.SegmentStyle)current.segmentStyles=window.SegmentStyle.analyze(current.segments,edm,current);renderResults(current)}catch(error){status('结构参数切换失败：'+error.message)}}});
+experimentalToggle.addEventListener('change',()=>{try{localStorage.setItem(EXPERIMENTAL_FAKE_DROP_KEY,String(experimentalToggle.checked))}catch(_){}syncDeveloperControls();if(state.analysis?.frames?.length){const edm=window.EDMStructure.analyze(state.analysis,state.fakeDropSettings);state.analysis.structure=edm;state.analysis.segments=edm.segments||state.analysis.segments;if(window.SegmentStyle)state.analysis.segmentStyles=window.SegmentStyle.analyze(state.analysis.segments,edm,state.analysis);renderResults(state.analysis)}});
 tuningToggle.addEventListener('change',()=>{try{localStorage.setItem(FAKE_DROP_TUNING_VISIBLE_KEY,String(tuningToggle.checked))}catch(_){}syncDeveloperControls()});
 refreshLibrary();
 })();

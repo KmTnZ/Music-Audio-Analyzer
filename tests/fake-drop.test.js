@@ -198,8 +198,7 @@ for (const frame of separatedBreak.frames) {
 assert.equal(detector.detect(separatedBreak.frames, separatedBreak.duration, separatedBreak.bpm).length, 0,
   'a fake-like hit followed by a long breakdown must not be linked to a later Drop');
 
-async function runStructureIntegrationTests(){
-const structureResult = await structure.analyze(filtered);
+const structureResult = structure.analyze(filtered);
 assert.equal(structureResult.diagnostics.continuous, true);
 assert.equal(structureResult.fakeDrops.length, 1);
 assert.ok(structureResult.segments.some(segment => segment.type === 'fake_drop'));
@@ -233,5 +232,4 @@ console.log(JSON.stringify({
   falsePositiveBreakEvents: 0,
   splitSections: split.map(segment => ({ type: segment.type, start: segment.start, end: segment.end }))
 }, null, 2));
-}
-runStructureIntegrationTests().catch(error=>{console.error(error);process.exitCode=1});
+

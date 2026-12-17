@@ -617,27 +617,22 @@
       );
   }
 
-  async function analyze(analysis, fakeDropSettings = {}, onStage) {
-    const reportStage = async (stage, detail, snapshot = {}) => { if (typeof onStage === 'function') { try { await onStage({ stage, detail, snapshot }); } catch (_) {} } };
+  function analyze(analysis, fakeDropSettings = {}) {
     const duration = Math.max(0, Number(analysis.duration) || 0);
     const bins = aggregate(analysis.frames || [], duration);
-    await reportStage('aggregate', bins.length + ' 个时间窗由帧数据聚合完成', { bins });
     if (!bins.length) {
       return { version: 'edm-structure-2.1', method: 'Foote-style self-similarity + global change-point optimization', segments: [], boundaries: [], microEvents: [], bins: [], diagnostics: { continuous: false, coverage: 0 } };
     }
     const binSeconds = bins.length > 1 ? bins[1].t - bins[0].t : duration;
     const { normalized } = buildFeatureMatrix(bins);
     const candidates = detectBoundaries(bins, normalized, duration, Number(analysis.bpm) || 0, binSeconds);
-    await reportStage('novelty', '多尺度自相似检测得到 ' + candidates.length + ' 个边界候选', { bins, candidates });
     const selected = selectGlobalBoundaries(bins, normalized, candidates, binSeconds);
-    await reportStage('global', '全局变点优化保留 ' + selected.length + ' 条边界，剔除 ' + Math.max(0, candidates.length - selected.length) + ' 个局部候选', { bins, candidates, selected });
     let baseSegments = ensureContinuousCoverage(
       classifyIntervals(bins, selected, duration, Number(analysis.bpm) || 0, binSeconds), duration
     );
     if (!baseSegments.length && duration > 0) {
       baseSegments = [{ start: 0, end: duration, type: 'main', label: 'Main groove fallback', confidence: 0.2, evidence: ['Structure classifier returned no intervals; continuous fallback retained'] }];
     }
-    await reportStage('classify', '初步分类形成 ' + baseSegments.length + ' 个连续区间', { bins, candidates, selected, segments: baseSegments });
 
     // Fake Drop is an optional refinement layer. A failure in this detector must
     // never erase the primary full-track segmentation or prevent the timeline rendering.
@@ -649,7 +644,6 @@
     if (detector) {
       try {
         fakeDrops = detector.detect(analysis.frames || [], duration, Number(analysis.bpm) || 0, fakeDropSettings) || [];
-        await reportStage('fake-drop', 'Fake Drop 检测得到 ' + fakeDrops.length + ' 个候选事件', { bins, candidates, selected, segments: baseSegments, fakeDrops });
       } catch (error) {
         fakeDropError = error && error.message ? error.message : String(error);
       }
@@ -660,7 +654,6 @@
     if (window.DropEvolution) {
       try {
         dropEvolution = window.DropEvolution.analyze(analysis.frames || [], duration, Number(analysis.bpm) || 0);
-        await reportStage('evolution', 'Drop Evolution 检测到 ' + (dropEvolution.entries || []).length + ' 个进入候选 / ' + (dropEvolution.fakeouts || []).length + ' 个 Fakeout', { bins, candidates, selected, segments: baseSegments, fakeDrops, dropEvolution });
         for (const event of (dropEvolution.fakeouts || [])) {
           // Compare the teaser/pullback gesture itself, not the full lead-in to
           // the shared real Drop; separate fakeouts may intentionally converge.
@@ -687,7 +680,6 @@
         const refined = detector.splitSegments(baseSegments, fakeDrops, duration);
         if (hasContinuousCoverage(refined, duration)) segments = refined;
         else fakeDropError = fakeDropError || 'Fake Drop refinement returned a non-contiguous timeline; base segmentation retained';
-        await reportStage('fake-refine', 'Fake Drop 细分后为 ' + segments.length + ' 个区间', { bins, candidates, selected, segments, fakeDrops, dropEvolution });
       } catch (error) {
         fakeDropError = error && error.message ? error.message : String(error);
       }
@@ -697,7 +689,6 @@
         const refined = window.DropEvolution.refineSegments(segments, dropEvolution, duration);
         if (hasContinuousCoverage(refined, duration)) segments = refined;
         else fakeDropError = fakeDropError || 'Drop-evolution refinement returned a non-contiguous timeline; previous segmentation retained';
-        await reportStage('evolution-refine', 'Drop Evolution 修正后为 ' + segments.length + ' 个区间', { bins, candidates, selected, segments, fakeDrops, dropEvolution });
       } catch (error) {
         fakeDropError = fakeDropError || (error && error.message ? error.message : String(error));
       }
@@ -733,7 +724,6 @@
       ...(dropEvolution.entries || [])
     ].sort((a, b) => a.time - b.time);
     const continuous = hasContinuousCoverage(segments, duration);
-    await reportStage('complete', '最终得到 ' + segments.length + ' 个连续区间，' + boundaries.length + ' 个边界 / 事件', { bins, candidates, selected, segments, fakeDrops, dropEvolution, boundaries });
 
     return {
       version: 'edm-structure-2.2',
