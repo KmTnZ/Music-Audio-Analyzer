@@ -25,7 +25,7 @@ async function loadRuntime(){
   TFJS_URL,
   'https://unpkg.com/@tensorflow/tfjs@3.11.0/dist/tf.min.js'
  ],()=>!!(self.tf&&typeof self.tf.ready==='function'));
- loadExternalScript('Essentia WASM',[
+ const wasmScriptUrl=loadExternalScript('Essentia WASM',[
   WASM_URL,
   'https://unpkg.com/essentia.js@0.1.3/dist/essentia-wasm.web.min.js',
   'https://fastly.jsdelivr.net/npm/essentia.js@0.1.3/dist/essentia-wasm.web.min.js'
@@ -37,13 +37,14 @@ async function loadRuntime(){
  ],()=>!!(self.EssentiaModel&&self.EssentiaModel.TensorflowMusiCNN));
  if(!Array.isArray(self.SegmentGenreLabels))importScripts('./genre-ai-labels.js');
  if(!self.tf||!self.EssentiaModel||typeof self.EssentiaWASM!=='function'||!Array.isArray(self.SegmentGenreLabels))throw new Error('音乐模型运行库未能完整加载：缺少 TensorFlow.js、Essentia WASM、EssentiaModel 或 400 类标签表');
+ return wasmScriptUrl;
 }
 async function initialize(){
  if(model&&extractor)return;
  if(loading)return loading;
  loading=(async()=>{
   self.postMessage({type:'status',stage:'runtime',message:'正在加载浏览器端推理运行库…'});
-  await loadRuntime();
+  const wasmScriptUrl=await loadRuntime();
   if(!self.Module){
    self.postMessage({type:'status',stage:'runtime',message:'正在初始化 Essentia WebAssembly…'});
    self.Module=await self.EssentiaWASM({locateFile:path=>new URL(path,wasmScriptUrl).href});
