@@ -199,7 +199,7 @@ function renderSegmentStyles(a){
   card.append(top,title,tags,metrics,tonal,evidence,confidence,note);host.appendChild(card);
  });
 }
-function renderResults(a){if($('fakeDropCandidateCount'))$('fakeDropCandidateCount').textContent=String(a.structure?.fakeDrops?.length||0);if(!Array.isArray(a.segments)||!a.segments.length)a.segments=[{start:0,end:a.duration,type:'main',label:'Full-track fallback · structure unavailable',confidence:.2,evidence:['结构分段引擎未返回有效区间；当前显示全曲连续兜底区间']}];$('tempo').textContent=a.bpm||'—';$('tempoConfidence').textContent=a.bpm?(a.tempoConfidence>=.55?'较明显的节奏周期':'节奏周期较弱'):'未检测到稳定节奏';$('tempo').title='基于起音强度自相关估计；置信程度 '+Math.round((a.tempoConfidence||0)*100)+'%。复杂切分与半拍/双倍速度可能造成歧义。';$('durationMetric').textContent=a.duration.toFixed(1);$('rms').textContent=a.avgRms.toFixed(3);$('dyn').textContent=a.dynamicRangeDb.toFixed(1);drawEnergy(a.frames);const t=$('timeline');t.innerHTML='';a.segments.forEach(s=>{const el=document.createElement('button');el.className='segment '+s.type;el.style.left=s.start/a.duration*100+'%';el.style.width=(s.end-s.start)/a.duration*100+'%';el.style.background=({intro:'#4776b8',build:'#6557b6',drop:'#a64760',break:'#287e79',energy:'#bd8742',outro:'#4776b8',main:'#46546d',fake_drop:'#e39a3b',fakeout_gap:'#8e7652'})[s.type];el.title=s.label+' · '+fmt(s.start)+'–'+fmt(s.end)+' · relative contrast '+Math.round(s.confidence*100)+'%';el.innerHTML='<span>'+s.label+'</span>';if(state.buffer)el.addEventListener('click',()=>{seekTo(s.start);audio.play().catch(()=>{})});else{el.disabled=true;el.title+=' · JSON 归档不包含原始音频'}t.appendChild(el)});ensureTimelinePlayhead();updatePlayheads();renderSegmentStyles(a);$('events').innerHTML='';const merged=[...(a.structure?.microEvents||[])].sort((x,y)=>x.time-y.time);if(!merged.length){$('events').textContent='暂无关键结构事件';}merged.slice(0,64).forEach(e=>{const row=document.createElement('div');row.className='event-row';const title=document.createElement('span');title.textContent=e.label||'Event candidate';const detail=document.createElement('span');detail.className='event-details';detail.textContent=['fake_drop_candidate','fake_drop_sequence_candidate'].includes(e.type)?fmt(e.teaseStart)+' tease → '+fmt(e.collapseTime)+' cut → '+fmt(e.realDropStart)+' real Drop · '+Math.round((e.confidence||0)*100)+'%':fmt(e.time)+' · '+Math.round((e.confidence||0)*100)+'%';row.append(title,detail);if(state.buffer)row.addEventListener('click',()=>{seekTo(e.time);audio.play().catch(()=>{})});$('events').appendChild(row)});$('results')?.classList.remove('hidden');$('aiBtn').disabled=false;$('addTrackBtn').disabled=false;$('downloadReportBtn').disabled=false}
+function renderResults(a){if($('fakeDropCandidateCount'))$('fakeDropCandidateCount').textContent=String(a.structure?.fakeDrops?.length||0);if(!Array.isArray(a.segments)||!a.segments.length)a.segments=[{start:0,end:a.duration,type:'main',label:'Full-track fallback · structure unavailable',confidence:.2,evidence:['结构分段引擎未返回有效区间；当前显示全曲连续兜底区间']}];$('tempo').textContent=a.bpm||'—';$('tempoConfidence').textContent=a.bpm?(a.tempoConfidence>=.55?'较明显的节奏周期':'节奏周期较弱'):'未检测到稳定节奏';$('tempo').title='基于起音强度自相关估计；置信程度 '+Math.round((a.tempoConfidence||0)*100)+'%。复杂切分与半拍/双倍速度可能造成歧义。';$('durationMetric').textContent=a.duration.toFixed(1);$('rms').textContent=a.avgRms.toFixed(3);$('dyn').textContent=a.dynamicRangeDb.toFixed(1);drawEnergy(a.frames);const t=$('timeline');t.innerHTML='';a.segments.forEach(s=>{const el=document.createElement('button');el.className='segment '+s.type;el.style.left=s.start/a.duration*100+'%';el.style.width=(s.end-s.start)/a.duration*100+'%';el.style.background=({intro:'#4776b8',build:'#6557b6',drop:'#a64760',break:'#287e79',energy:'#bd8742',outro:'#4776b8',main:'#46546d',fake_drop:'#e39a3b',fakeout_gap:'#8e7652'})[s.type];el.title=s.label+' · '+fmt(s.start)+'–'+fmt(s.end)+' · relative contrast '+Math.round(s.confidence*100)+'%';el.innerHTML='<span>'+s.label+'</span>';if(state.buffer)el.addEventListener('click',()=>{seekTo(s.start);audio.play().catch(()=>{})});else{el.disabled=true;el.title+=' · JSON 归档不包含原始音频'}t.appendChild(el)});ensureTimelinePlayhead();updatePlayheads();renderSegmentStyles(a);$('events').innerHTML='';const merged=[...(a.structure?.microEvents||[])].sort((x,y)=>x.time-y.time);if(!merged.length){$('events').textContent='暂无关键结构事件';}merged.slice(0,64).forEach(e=>{const row=document.createElement('div');row.className='event-row';const title=document.createElement('span');title.textContent=e.label||'Event candidate';const detail=document.createElement('span');detail.className='event-details';detail.textContent=['fake_drop_candidate','fake_drop_sequence_candidate'].includes(e.type)?fmt(e.teaseStart)+' tease → '+fmt(e.collapseTime)+' cut → '+fmt(e.realDropStart)+' real Drop · '+Math.round((e.confidence||0)*100)+'%':fmt(e.time)+' · '+Math.round((e.confidence||0)*100)+'%';row.append(title,detail);if(state.buffer)row.addEventListener('click',()=>{seekTo(e.time);audio.play().catch(()=>{})});$('events').appendChild(row)});$('results')?.classList.remove('hidden');$('aiBtn').disabled=false;if(typeof syncDeepSeekControls==='function')syncDeepSeekControls();$('addTrackBtn').disabled=false;$('downloadReportBtn').disabled=false}
 function persistFakeDropSettings(){try{localStorage.setItem(FAKE_DROP_STORAGE_KEY,JSON.stringify(state.fakeDropSettings))}catch(error){status('参数无法写入本地存储：'+error.message)}}
 function renderFakeDropControls(){
  const host=$('fakeDropControls');if(!host)return;host.innerHTML='';
@@ -366,6 +366,7 @@ customOutputLanguageInput.addEventListener('input',()=>{
 });
 syncCustomOutputLanguage();
 const DEEPSEEK_KEY_STORAGE='musicAnalyzer.deepseekApiKey.v1';
+let deepSeekAbortController=null;
 const apiKeyInput=$('apiKey'),apiKeyStatus=$('apiKeyStatus');
 try{const savedKey=localStorage.getItem(DEEPSEEK_KEY_STORAGE);if(savedKey){apiKeyInput.value=savedKey;apiKeyStatus.textContent='已从此设备恢复上次保存的 Key'}}catch(_){apiKeyStatus.textContent='浏览器存储不可用，本次输入不会跨会话保存'}
 apiKeyInput.addEventListener('input',()=>{
@@ -388,6 +389,7 @@ $('aiBtn').addEventListener('click',async()=>{
  }
  const languageInstruction='\\n\\nOUTPUT LANGUAGE REQUIREMENT: Write the entire analysis report in '+selectedOutputLanguage+'. This is mandatory. Do not mix languages except for standard music-production terms, genre names, technical abbreviations, track/section labels where appropriate, and proper nouns. Keep timestamps and numeric values unchanged.';
  try{localStorage.setItem(DEEPSEEK_KEY_STORAGE,key);apiKeyStatus.textContent='Key 已保存在此设备'}catch(_){}
+ deepSeekAbortController=new AbortController();
  $('aiBtn').disabled=true;$('aiStatus').textContent='正在连接 DeepSeek…';
  $('aiReport').textContent='正在等待模型输出…';
  try{
@@ -395,6 +397,7 @@ $('aiBtn').addEventListener('click',async()=>{
   const res=await fetch('https://api.deepseek.com/chat/completions',{
    method:'POST',
    headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},
+   signal:deepSeekAbortController.signal,
    body:JSON.stringify({model:$('model').value,temperature:.3,stream:true,messages:[
     {role:'system',content:'You are an electronic dance music arrangement analyst. Focus first on accurate time-based segmentation: Intro, Build-up, Pre-drop, Drop, Drop A/B or mid-drop switch, Breakdown, Bridge, Outro. Use supplied multi-feature interval evidence (RMS, Sub-bass, Bass, low-mid, mid, high-mid, air, spectral centroid, flux, flatness, rolloff and zero-crossing rate). Treat Foote-style self-similarity boundaries as candidate evidence; verify full-track coverage and do not invent boundaries from a beat grid. Also use energy trend, phrase alignment and within-Drop spectral changes. Distinguish measured facts from hypotheses. Never equate loudness alone with a Drop. A Drop hypothesis should be supported by multiple cues; a Build-up should show sustained rising tension/activity; a Breakdown should show a meaningful energy/texture release. For fake drops, distinguish a short drop-like tease followed by a clear energy/low-end pullback and a later sustained full-bass return from an ordinary pre-drop break. Use supplied fake_drop_events as candidate evidence, but do not call every brief energy dip a fakeout. Distinguish a filtered/partial tease, a short mini-drop that is cut off, and a two-stage real drop where bass stays present and the groove continues developing. Do not invent exact sound-design techniques, instruments, genre or section labels unsupported by the data. Analyze every supplied segment_style_profile independently: describe its low-end balance, brightness, spectral texture and motion; compare it with the rest of this track; and explicitly say when chroma, harmony or a trained genre model is missing. Treat descriptive acoustic tags as evidence, not proof of Riddim, Color Bass or Melodic Dubstep. Return a concise timecoded table with start/end, best label, confidence (low/medium/high), supporting evidence and uncertainty; then identify likely phrase/transition points and explain any ambiguous boundaries. Treat this browser DSP output as candidate evidence, not ground truth.'+languageInstruction},
     {role:'user',content:'Analyze this electronic track. Focus: '+$('focus').value+'\nMeasured data and heuristic candidates:\n'+JSON.stringify(payload)}
@@ -422,8 +425,8 @@ $('aiBtn').addEventListener('click',async()=>{
   }
   if(!received)throw Error('模型没有返回可显示的正文内容');
   $('aiStatus').textContent='报告生成完成';
- }catch(e){$('aiStatus').textContent='请求失败：'+e.message;if(!$('aiReport').textContent||$('aiReport').textContent==='正在等待模型输出…')$('aiReport').textContent='暂未生成报告'}
- finally{$('aiBtn').disabled=false}
+ }catch(e){if(e.name==='AbortError'){$('aiStatus').textContent='DeepSeek 分析已取消'}else{$('aiStatus').textContent='请求失败：'+e.message;if(!$('aiReport').textContent||$('aiReport').textContent==='正在等待模型输出…')$('aiReport').textContent='暂未生成报告'}}
+ finally{deepSeekAbortController=null;syncDeepSeekControls()}
 });
 ensureProgress();setupPlayheads();updatePlayheads();renderFakeDropControls();$('downloadReportBtn').disabled=true;
 const settingsDialog=$('settingsDialog');
@@ -459,8 +462,19 @@ const developerToggle=$('developerModeToggle'),developerDetails=$('fakeDropDevDe
 const experimentalToggle=$('experimentalFakeDropToggle'),tuningOption=$('fakeDropTuningOption');
 const tuningToggle=$('fakeDropTuningToggle'),tuningDetails=$('fakeDropTuningDetails');
 const genreAiEnabledToggle=$('genreAiEnabledToggle'),genreAiPanel=$('genreAiPanel');
+const deepseekEnabledToggle=$('deepseekEnabledToggle'),deepseekPanel=$('deepseekPanel');
 try{developerToggle.checked=localStorage.getItem(DEVELOPER_MODE_KEY)==='true';experimentalToggle.checked=localStorage.getItem(EXPERIMENTAL_FAKE_DROP_KEY)==='true';tuningToggle.checked=localStorage.getItem(FAKE_DROP_TUNING_VISIBLE_KEY)==='true'}catch(_){}
 genreAiEnabledToggle.checked=false;
+deepseekEnabledToggle.checked=false;
+function cancelDeepSeekAnalysis(){
+ if(deepSeekAbortController)deepSeekAbortController.abort();
+}
+function syncDeepSeekControls(){
+ const enabled=developerToggle.checked&&deepseekEnabledToggle.checked;
+ deepseekPanel.hidden=!enabled;
+ const button=$('aiBtn');
+ if(button)button.disabled=!enabled||!state.analysis||!!deepSeekAbortController;
+}
 function cancelExperimentalLocalAI(){
  if(window.SegmentGenreAI)window.SegmentGenreAI.cancel();
  if($('genreAiStatus'))$('genreAiStatus').textContent='本地 AI 风格识别已关闭。';
@@ -475,6 +489,11 @@ function syncDeveloperControls(){
   genreAiEnabledToggle.checked=false;
   cancelExperimentalLocalAI();
  }
+ if(!developerEnabled&&deepseekEnabledToggle.checked){
+  deepseekEnabledToggle.checked=false;
+  cancelDeepSeekAnalysis();
+ }
+ syncDeepSeekControls();
  const genreAiVisible=developerEnabled&&genreAiEnabledToggle.checked;
  genreAiPanel.hidden=!genreAiVisible;
  const aiButton=$('genreAiBtn');
@@ -499,6 +518,10 @@ developerToggle.addEventListener('change',()=>{
 genreAiEnabledToggle.addEventListener('change',()=>{
  if(!genreAiEnabledToggle.checked)cancelExperimentalLocalAI();
  syncDeveloperControls();
+});
+deepseekEnabledToggle.addEventListener('change',()=>{
+ if(!deepseekEnabledToggle.checked)cancelDeepSeekAnalysis();
+ syncDeepSeekControls();
 });
 experimentalToggle.addEventListener('change',()=>{try{localStorage.setItem(EXPERIMENTAL_FAKE_DROP_KEY,String(experimentalToggle.checked))}catch(_){}syncDeveloperControls();if(state.analysis?.frames?.length){const edm=window.EDMStructure.analyze(state.analysis,state.fakeDropSettings);state.analysis.structure=edm;state.analysis.segments=edm.segments||state.analysis.segments;if(window.SegmentStyle)state.analysis.segmentStyles=window.SegmentStyle.analyze(state.analysis.segments,edm,state.analysis);renderResults(state.analysis)}});
 tuningToggle.addEventListener('change',()=>{try{localStorage.setItem(FAKE_DROP_TUNING_VISIBLE_KEY,String(tuningToggle.checked))}catch(_){}syncDeveloperControls()});
