@@ -630,7 +630,7 @@
     const candidates = detectBoundaries(bins, normalized, duration, Number(analysis.bpm) || 0, binSeconds);
     await reportStage('novelty', '多尺度自相似检测得到 ' + candidates.length + ' 个边界候选', { bins, candidates });
     const selected = selectGlobalBoundaries(bins, normalized, candidates, binSeconds);
-    await reportStage('global', '全局变点优化保留 ' + selected.length + ' 条边界', { bins, candidates, selected });
+    await reportStage('global', '全局变点优化保留 ' + selected.length + ' 条边界，剔除 ' + Math.max(0, candidates.length - selected.length) + ' 个局部候选', { bins, candidates, selected });
     let baseSegments = ensureContinuousCoverage(
       classifyIntervals(bins, selected, duration, Number(analysis.bpm) || 0, binSeconds), duration
     );
