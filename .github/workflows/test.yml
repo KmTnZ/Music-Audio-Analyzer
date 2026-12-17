@@ -26,6 +26,8 @@ jobs:
           node --check tests/drop-evolution.test.js
           node --check src/edm-structure.js
           node --check src/segment-style.js
+          node --check src/segment-genre-ai.js
+          node --check src/segment-genre-worker.js
           node --check tests/edm-structure.test.js
           node --check tests/segment-style.test.js
       - name: Run segmentation regression tests
