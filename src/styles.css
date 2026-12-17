@@ -290,3 +290,14 @@ body{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
 .timeline .segment.provisional{border:1px dashed #e2d9ff99;opacity:.88}
 .timeline .segment.provisional span{font-size:9px}
 @media(max-width:650px){.structure-stream{padding:10px}.structure-stream-head{flex-wrap:wrap}.structure-stream-log{max-height:180px}}
+
+/* Structure algorithm checkpoints: candidate and selected boundary markers. */
+.structure-boundary-marker{position:absolute;top:5px;bottom:5px;width:2px;z-index:3;pointer-events:auto;background:#b6aaff;box-shadow:0 0 5px #b6aaff99}
+.structure-boundary-marker.candidate{background:#e5b45c;opacity:.72}
+.structure-boundary-marker.selected{width:3px;background:#b7a6ff}
+.structure-boundary-marker.fake-tease{background:#e5a34e}
+.structure-boundary-marker.fake-collapse{background:#f07878}
+.structure-boundary-marker.fake-real{width:3px;background:#f0d477}
+.timeline .segment.provisional{opacity:.9;transition:opacity .12s ease}
+#energy{position:relative}
+@media(prefers-reduced-motion:reduce){.timeline .segment.provisional{transition:none}}
