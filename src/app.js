@@ -427,32 +427,78 @@ $('aiBtn').addEventListener('click',async()=>{
 });
 ensureProgress();setupPlayheads();updatePlayheads();renderFakeDropControls();$('downloadReportBtn').disabled=true;
 const settingsDialog=$('settingsDialog');
-$('settingsBtn').addEventListener('click',()=>{settingsDialog.classList.add('is-open');$('closeSettingsBtn').focus()});
-$('closeSettingsBtn').addEventListener('click',()=>settingsDialog.classList.remove('is-open'));
-settingsDialog.addEventListener('click',event=>{if(event.target===settingsDialog)settingsDialog.classList.remove('is-open')});
-document.addEventListener('keydown',event=>{if(event.key==='Escape'&&settingsDialog.classList.contains('is-open'))settingsDialog.classList.remove('is-open')});
+let settingsReturnFocus=null,settingsPreviousOverflow='';
+function closeSettings(){
+ if(!settingsDialog.classList.contains('is-open'))return;
+ settingsDialog.classList.remove('is-open');
+ settingsDialog.setAttribute('aria-hidden','true');
+ document.body.style.overflow=settingsPreviousOverflow;
+ if(settingsReturnFocus?.isConnected)settingsReturnFocus.focus();
+}
+function openSettings(){
+ settingsReturnFocus=document.activeElement;
+ settingsPreviousOverflow=document.body.style.overflow;
+ settingsDialog.classList.add('is-open');
+ settingsDialog.setAttribute('aria-hidden','false');
+ document.body.style.overflow='hidden';
+ $('closeSettingsBtn').focus();
+}
+$('settingsBtn').addEventListener('click',openSettings);
+$('closeSettingsBtn').addEventListener('click',closeSettings);
+settingsDialog.addEventListener('click',event=>{if(event.target===settingsDialog)closeSettings()});
+settingsDialog.addEventListener('keydown',event=>{
+ if(event.key!=='Tab')return;
+ const focusable=[...settingsDialog.querySelectorAll('button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[href],[tabindex]:not([tabindex="-1"])')].filter(node=>!node.hidden&&node.getAttribute('aria-hidden')!=='true');
+ if(!focusable.length){event.preventDefault();settingsDialog.focus();return}
+ const first=focusable[0],last=focusable[focusable.length-1];
+ if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus()}
+ else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus()}
+});
+document.addEventListener('keydown',event=>{if(event.key==='Escape'&&settingsDialog.classList.contains('is-open'))closeSettings()});
 const developerToggle=$('developerModeToggle'),developerDetails=$('fakeDropDevDetails');
 const experimentalToggle=$('experimentalFakeDropToggle'),tuningOption=$('fakeDropTuningOption');
 const tuningToggle=$('fakeDropTuningToggle'),tuningDetails=$('fakeDropTuningDetails');
 const genreAiEnabledToggle=$('genreAiEnabledToggle'),genreAiPanel=$('genreAiPanel');
 try{developerToggle.checked=localStorage.getItem(DEVELOPER_MODE_KEY)==='true';experimentalToggle.checked=localStorage.getItem(EXPERIMENTAL_FAKE_DROP_KEY)==='true';tuningToggle.checked=localStorage.getItem(FAKE_DROP_TUNING_VISIBLE_KEY)==='true'}catch(_){}
 genreAiEnabledToggle.checked=false;
+function cancelExperimentalLocalAI(){
+ if(window.SegmentGenreAI)window.SegmentGenreAI.cancel();
+ if($('genreAiStatus'))$('genreAiStatus').textContent='本地 AI 风格识别已关闭。';
+}
 function syncDeveloperControls(){
- developerDetails.hidden=!developerToggle.checked;
- tuningOption.hidden=!developerToggle.checked||!experimentalToggle.checked;
- tuningDetails.hidden=!developerToggle.checked||!experimentalToggle.checked||!tuningToggle.checked;
+ const developerEnabled=developerToggle.checked;
+ developerDetails.hidden=!developerEnabled;
+ tuningOption.hidden=!developerEnabled||!experimentalToggle.checked;
+ tuningDetails.hidden=!developerEnabled||!experimentalToggle.checked||!tuningToggle.checked;
  if(tuningDetails.hidden)tuningDetails.open=false;
- const genreAiVisible=developerToggle.checked&&genreAiEnabledToggle.checked;
+ if(!developerEnabled&&genreAiEnabledToggle.checked){
+  genreAiEnabledToggle.checked=false;
+  cancelExperimentalLocalAI();
+ }
+ const genreAiVisible=developerEnabled&&genreAiEnabledToggle.checked;
  genreAiPanel.hidden=!genreAiVisible;
  const aiButton=$('genreAiBtn');
  if(aiButton)aiButton.disabled=!genreAiVisible||!(state.buffer&&state.analysis?.segments?.length);
 }
+function rebuildStructureForDeveloperMode(){
+ if(!state.analysis?.frames?.length)return;
+ try{
+  const edm=window.EDMStructure.analyze(state.analysis,state.fakeDropSettings);
+  state.analysis.structure=edm;
+  state.analysis.segments=edm.segments||state.analysis.segments;
+  if(window.SegmentStyle)state.analysis.segmentStyles=window.SegmentStyle.analyze(state.analysis.segments,edm,state.analysis);
+  renderResults(state.analysis);
+ }catch(error){status('切换开发者分析模式失败：'+error.message)}
+}
 syncDeveloperControls();
-developerToggle.addEventListener('change',()=>{try{localStorage.setItem(DEVELOPER_MODE_KEY,String(developerToggle.checked))}catch(_){}syncDeveloperControls()});
-genreAiEnabledToggle.addEventListener('change',()=>{
+developerToggle.addEventListener('change',()=>{
+ try{localStorage.setItem(DEVELOPER_MODE_KEY,String(developerToggle.checked))}catch(_){}
  syncDeveloperControls();
- if(!genreAiEnabledToggle.checked&&window.SegmentGenreAI)window.SegmentGenreAI.cancel();
- if(!genreAiEnabledToggle.checked&&$('genreAiStatus'))$('genreAiStatus').textContent='本地 AI 风格识别已关闭。';
+ rebuildStructureForDeveloperMode();
+});
+genreAiEnabledToggle.addEventListener('change',()=>{
+ if(!genreAiEnabledToggle.checked)cancelExperimentalLocalAI();
+ syncDeveloperControls();
 });
 experimentalToggle.addEventListener('change',()=>{try{localStorage.setItem(EXPERIMENTAL_FAKE_DROP_KEY,String(experimentalToggle.checked))}catch(_){}syncDeveloperControls();if(state.analysis?.frames?.length){const edm=window.EDMStructure.analyze(state.analysis,state.fakeDropSettings);state.analysis.structure=edm;state.analysis.segments=edm.segments||state.analysis.segments;if(window.SegmentStyle)state.analysis.segmentStyles=window.SegmentStyle.analyze(state.analysis.segments,edm,state.analysis);renderResults(state.analysis)}});
 tuningToggle.addEventListener('change',()=>{try{localStorage.setItem(FAKE_DROP_TUNING_VISIBLE_KEY,String(tuningToggle.checked))}catch(_){}syncDeveloperControls()});
