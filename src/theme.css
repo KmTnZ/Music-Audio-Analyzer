@@ -902,3 +902,83 @@ body,button,input,select,textarea{
   :root[data-theme="dark"] .button:hover{background:#39322b;border-color:#765641;color:#fff}
   :root[data-theme="dark"] .button-primary:hover{background:#e28a68;border-color:#e28a68}
 }
+
+
+/* Audio-first workspace — make the detected song structure the primary result. */
+.main-column>.panel:first-child{
+  display:flex;
+  flex-direction:column;
+  gap:0;
+}
+.main-column>.panel:first-child>.panel-heading{order:0}
+.main-column>.panel:first-child>#dropzone{order:1}
+.main-column>.panel:first-child>.file-meta{order:2}
+.main-column>.panel:first-child>#libraryDialog{order:3}
+.main-column>.panel:first-child>.player{order:4}
+.main-column>.panel:first-child>.waveform,
+.main-column>.panel:first-child>.playhead-wrap:has(#wave){order:5}
+.main-column>.panel:first-child>.section-heading:has(#analyzeBtn){order:6}
+.main-column>.panel:first-child>#analysisProgress{order:7}
+.main-column>.panel:first-child>.metrics-grid{order:8}
+.main-column>.panel:first-child>.chart-section:has(#timeline){order:9}
+.main-column>.panel:first-child>.chart-section:has(#energy){order:10}
+.main-column>.panel:first-child>.chart-section:has(#events){order:11}
+.main-column>.panel:first-child>#settingsDialog{order:12}
+.main-column>.panel:first-child>#generalStatus{order:13}
+
+.main-column>.panel:first-child>.chart-section:has(#timeline){
+  margin-top:25px;
+  padding:20px 0 0;
+  border-top:1px solid var(--ma-border);
+}
+.chart-section:has(#timeline) .section-heading h2{
+  font-size:16px;
+  font-weight:650;
+  letter-spacing:-.02em;
+}
+.chart-section:has(#timeline) .section-heading .subtle{
+  padding:4px 8px;
+  border:1px solid var(--ma-border);
+  border-radius:6px;
+  background:var(--ma-surface-soft);
+  font-size:10px;
+}
+#timeline{
+  height:112px;
+  min-height:112px;
+  margin:13px 0 10px;
+  border-radius:11px;
+  background-color:var(--ma-surface-soft);
+}
+#timeline .segment{top:12px;bottom:12px}
+#timeline .segment span{
+  padding:7px 8px;
+  font-size:10px;
+  line-height:1.35;
+  font-weight:700;
+}
+.chart-section:has(#energy){margin-top:20px}
+.chart-section:has(#energy) .chart{height:142px}
+.chart-section:has(#events){margin-top:22px}
+.player{
+  position:relative;
+  z-index:2;
+}
+.metrics-grid{margin-top:4px}
+@media(max-width:600px){
+  .main-column>.panel:first-child{gap:0}
+  .main-column>.panel:first-child>.chart-section:has(#timeline){
+    margin-top:20px;padding-top:16px;
+  }
+  #timeline{height:88px;min-height:88px}
+  #timeline .segment{top:9px;bottom:9px}
+  #timeline .segment span{padding:5px;font-size:9px}
+  .chart-section:has(#timeline) .section-heading{align-items:flex-start}
+  .chart-section:has(#timeline) .section-heading .subtle{
+    max-width:100%;white-space:normal;
+  }
+}
+@media(prefers-reduced-motion:no-preference){
+  #timeline .segment{transition:filter .16s ease,opacity .16s ease}
+  #timeline .segment:hover{filter:brightness(1.12);opacity:1}
+}
