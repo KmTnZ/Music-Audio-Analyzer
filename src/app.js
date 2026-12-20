@@ -242,7 +242,7 @@ function scheduleFakeDropPreview(){
  clearTimeout(fakeDropPreviewTimer);
  fakeDropPreviewTimer=setTimeout(()=>{
   try{
-   const a=state.analysis;const edm=window.EDMStructure.analyze(a,state.fakeDropSettings);a.structure=edm;a.segments=edm.segments||a.segments;
+   const a=state.analysis;const edm=window.EDMStructure.analyze(a,state.fakeDropSettings,state.fakeDropMode);a.structure=edm;a.segments=edm.segments||a.segments;
    if(window.SegmentStyle)a.segmentStyles=window.SegmentStyle.analyze(a.segments,a.structure,a);
    renderResults(a);$('fakeDropTuningStatus').textContent='已实时更新 · '+(edm.fakeDrops?.length||0)+' 个 Fake Drop 候选';
   }catch(error){$('fakeDropTuningStatus').textContent='预览失败：'+error.message}
@@ -293,7 +293,7 @@ async function runAnalysis() {
    let structureWarning='';
    if(window.EDMStructure){
     try {
-     const edm=window.EDMStructure.analyze(a,state.fakeDropSettings);a.structure=edm;
+     const edm=window.EDMStructure.analyze(a,state.fakeDropSettings,state.fakeDropMode);a.structure=edm;
      if(Array.isArray(edm.segments)&&edm.segments.length)a.segments=edm.segments;
      else{a.segments=[{start:0,end:a.duration,type:'main',label:'Full-track fallback · no section boundaries',confidence:.2,evidence:['结构引擎未返回有效分段']}];structureWarning='结构引擎未返回有效分段，已显示全曲兜底区间'}
      if(edm.diagnostics?.fakeDropError)structureWarning='Fake Drop 细分暂不可用，已保留全曲连续分段';

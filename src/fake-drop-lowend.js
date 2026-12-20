@@ -154,9 +154,12 @@
     const bins = makeWindows(frames, duration);
     if (bins.length < 48) return [];
 
+    // Use a lower-quartile reference instead of the median: in many EDM tracks
+    // the true Drop occupies more than half the runtime, so the median may itself
+    // be Drop-level loudness and incorrectly reject the later sustained return.
     const globalMedianRms = (() => {
       const values = bins.map(row => row.rms).filter(value => value > 0).sort((a, b) => a - b);
-      return values.length ? values[Math.floor(values.length * 0.5)] : 0;
+      return values.length ? values[Math.floor(values.length * 0.28)] : 0;
     })();
     const maxLeadSeconds = clamp(bpm > 0 ? (60 / bpm) * 28 : 12, 7, 13);
     const maxLead = Math.round(maxLeadSeconds / STEP);
