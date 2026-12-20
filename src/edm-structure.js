@@ -650,7 +650,7 @@
       );
   }
 
-  function analyze(analysis, fakeDropSettings = {}) {
+  function analyze(analysis, fakeDropSettings = {}, modeOverride = null) {
     const duration = Math.max(0, Number(analysis.duration) || 0);
     const bins = aggregate(analysis.frames || [], duration);
     if (!bins.length) {
@@ -667,13 +667,30 @@
       baseSegments = [{ start: 0, end: duration, type: 'main', label: 'Main groove fallback', confidence: 0.2, evidence: ['Structure classifier returned no intervals; continuous fallback retained'] }];
     }
 
-    // Fake Drop is an optional refinement layer. A failure in this detector must
-    // never erase the primary full-track segmentation or prevent the timeline rendering.
+    // Fake Drop refinement is explicitly selected as one of three modes.
+    // Off mode must suppress both the primary detector and the secondary
+    // DropEvolution fakeout pass; ordinary Drop-entry refinement remains active.
+    const fakeDropMode = ['off', 'legacy', 'low-end-contrast'].includes(modeOverride)
+      ? modeOverride
+      : (() => {
+          try {
+            const saved = localStorage.getItem('music-analyzer.fake-drop-mode.v1');
+            return ['off', 'legacy', 'low-end-contrast'].includes(saved) ? saved : 'legacy';
+          } catch (_) { return 'legacy'; }
+        })();
     let fakeDrops = [], fakeDropError = null;
-    const detector = (() => {
-      try { return localStorage.getItem('music-analyzer.developer-mode.v1') === 'true' && localStorage.getItem('music-analyzer.experimental-fake-drop.v1') === 'true' && window.FakeDropExperimental ? window.FakeDropExperimental : window.FakeDrop; }
-      catch (_) { return window.FakeDrop; }
-    })();
+    let detector = null;
+    if (fakeDropMode === 'low-end-contrast') {
+      detector = window.FakeDropLowEnd || null;
+    } else if (fakeDropMode === 'legacy') {
+      try {
+        const useExperimental = localStorage.getItem('music-analyzer.developer-mode.v1') === 'true' &&
+          localStorage.getItem('music-analyzer.experimental-fake-drop.v1') === 'true';
+        detector = useExperimental && window.FakeDropExperimental ? window.FakeDropExperimental : window.FakeDrop;
+      } catch (_) {
+        detector = window.FakeDrop;
+      }
+    }
     if (detector) {
       try {
         fakeDrops = detector.detect(analysis.frames || [], duration, Number(analysis.bpm) || 0, fakeDropSettings) || [];
@@ -681,25 +698,29 @@
         fakeDropError = error && error.message ? error.message : String(error);
       }
     }
-    // A second, independent trajectory pass handles gradual low-end entries and
-    // several short teaser/pullback gestures that converge on one later Drop.
+
+    // DropEvolution still supplies sustained/gradual Drop entries in every mode.
+    // Its Fake Drop chain detection is retained only in Legacy mode.
     let dropEvolution = { entries: [], fakeouts: [], bins: [], diagnostics: null };
     if (window.DropEvolution) {
       try {
-        dropEvolution = window.DropEvolution.analyze(analysis.frames || [], duration, Number(analysis.bpm) || 0);
-        for (const event of (dropEvolution.fakeouts || [])) {
-          // Compare the teaser/pullback gesture itself, not the full lead-in to
-          // the shared real Drop; separate fakeouts may intentionally converge.
-          const duplicateIndex = fakeDrops.findIndex(existing =>
-            event.teaseStart < existing.collapseTime + 0.5 &&
-            existing.teaseStart < event.collapseTime + 0.5
-          );
-          if (duplicateIndex < 0) fakeDrops.push(event);
-          else if ((Number(event.confidence) || 0) > (Number(fakeDrops[duplicateIndex].confidence) || 0)) {
-            fakeDrops[duplicateIndex] = event;
+        dropEvolution = window.DropEvolution.analyze(
+          analysis.frames || [], duration, Number(analysis.bpm) || 0,
+          { includeFakeouts: fakeDropMode === 'legacy' }
+        );
+        if (fakeDropMode === 'legacy') {
+          for (const event of (dropEvolution.fakeouts || [])) {
+            const duplicateIndex = fakeDrops.findIndex(existing =>
+              event.teaseStart < existing.collapseTime + 0.5 &&
+              existing.teaseStart < event.collapseTime + 0.5
+            );
+            if (duplicateIndex < 0) fakeDrops.push(event);
+            else if ((Number(event.confidence) || 0) > (Number(fakeDrops[duplicateIndex].confidence) || 0)) {
+              fakeDrops[duplicateIndex] = event;
+            }
           }
+          fakeDrops.sort((a, b) => a.teaseStart - b.teaseStart);
         }
-        fakeDrops.sort((a, b) => a.teaseStart - b.teaseStart);
       } catch (error) {
         fakeDropError = fakeDropError || (error && error.message ? error.message : String(error));
       }
@@ -759,7 +780,8 @@
     const continuous = hasContinuousCoverage(segments, duration);
 
     return {
-      version: 'edm-structure-2.2',
+      version: 'edm-structure-2.3',
+      fakeDropMode,
       method: 'multi-scale Foote-style novelty + contextual low-end Drop entry + robust feature normalization + penalized global change-point DP',
       segments,
       boundaries,
@@ -769,6 +791,7 @@
       bins,
       diagnostics: {
         continuous,
+        fakeDropMode,
         fakeDropCount: fakeDrops.length,
         gradualDropEntryCount: (dropEvolution.entries || []).filter(x => x.type === 'gradual_drop_entry_candidate').length,
         sustainedDropEntryCount: (dropEvolution.entries || []).filter(x => x.type === 'sustained_drop_entry_candidate').length,

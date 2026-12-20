@@ -23,6 +23,7 @@ jobs:
           node --check src/audio-library.js
           node --check src/fake-drop.js
           node --check src/fake-drop-experimental.js
+          node --check src/fake-drop-lowend.js
           node --check src/drop-evolution.js
           node --check tests/drop-evolution.test.js
           node --check src/edm-structure.js
@@ -36,4 +37,5 @@ jobs:
           node tests/edm-structure.test.js
           node tests/segment-style.test.js
           node tests/fake-drop.test.js
+          node tests/fake-drop-lowend.test.js
           node tests/drop-evolution.test.js

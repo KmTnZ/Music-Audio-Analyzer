@@ -6,7 +6,7 @@ global.window = {};
 require('../src/fake-drop.js');
 require('../src/fake-drop-experimental.js');
 require('../src/edm-structure.js');
-global.localStorage = { getItem(key) { return key === 'music-analyzer.experimental-fake-drop.v1' ? 'true' : null; } };
+global.localStorage = { getItem(key) { return ['music-analyzer.experimental-fake-drop.v1','music-analyzer.developer-mode.v1'].includes(key) ? 'true' : (key === 'music-analyzer.fake-drop-mode.v1' ? 'legacy' : null); } };
 
 const baselineDetector = global.window.FakeDrop;
 const detector = global.window.FakeDropExperimental;

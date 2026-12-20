@@ -4,7 +4,9 @@ const genreAiDebug=(event,details={})=>{const entry={time:new Date().toISOString
 window.MusicAnalyzerDiagnostics={log:genreAiDebug};
 window.addEventListener('music-analyzer-ai-debug',event=>genreAiDebug(event.detail?.event||'worker',event.detail?.details||{}));
 const $=id=>document.getElementById(id);
-const state={file:null,buffer:null,analysis:null,tracks:[],cancel:false,progress:null,libraryId:null,loadToken:0,audioUrl:null,analysisRunning:false,analysisPromise:null,fakeDropSettings:null};
+const FAKE_DROP_MODE_KEY='music-analyzer.fake-drop-mode.v1';
+function readFakeDropMode(){try{const mode=localStorage.getItem(FAKE_DROP_MODE_KEY);return ['off','legacy','low-end-contrast'].includes(mode)?mode:'legacy'}catch(_){return 'legacy'}}
+const state={file:null,buffer:null,analysis:null,tracks:[],cancel:false,progress:null,libraryId:null,loadToken:0,audioUrl:null,analysisRunning:false,analysisPromise:null,fakeDropSettings:null,fakeDropMode:readFakeDropMode()};
 const FAKE_DROP_STORAGE_KEY='music-analyzer.fake-drop-settings.v2';
 const DEVELOPER_MODE_KEY='music-analyzer.developer-mode.v1';
 const EXPERIMENTAL_FAKE_DROP_KEY='music-analyzer.experimental-fake-drop.v1';
@@ -478,14 +480,14 @@ settingsDialog.addEventListener('keydown',event=>{
 });
 document.addEventListener('keydown',event=>{if(event.key==='Escape'&&settingsDialog.classList.contains('is-open'))closeSettings()});
 const developerToggle=$('developerModeToggle'),developerDetails=$('fakeDropDevDetails');
-const experimentalToggle=$('experimentalFakeDropToggle'),tuningOption=$('fakeDropTuningOption');
+const fakeDropModeSelect=$('fakeDropModeSelect'),tuningOption=$('fakeDropTuningOption');
 const tuningToggle=$('fakeDropTuningToggle'),tuningDetails=$('fakeDropTuningDetails');
 const genreAiEnabledToggle=$('genreAiEnabledToggle'),genreAiPanel=$('genreAiPanel');
 const multiTrackCompareToggle=$('multiTrackCompareToggle'),multiTrackComparePanel=$('multiTrackComparePanel');
 const analysisBoundaryToggle=$('analysisBoundaryToggle'),analysisBoundaryPanel=$('analysisBoundaryPanel');
 const segmentStyleToggle=$('segmentStyleToggle'),segmentStylePanel=$('segmentStylePanel');
 const deepseekEnabledToggle=$('deepseekEnabledToggle'),deepseekPanel=$('deepseekPanel');
-try{developerToggle.checked=localStorage.getItem(DEVELOPER_MODE_KEY)==='true';experimentalToggle.checked=localStorage.getItem(EXPERIMENTAL_FAKE_DROP_KEY)==='true';tuningToggle.checked=localStorage.getItem(FAKE_DROP_TUNING_VISIBLE_KEY)==='true'}catch(_){}
+try{developerToggle.checked=localStorage.getItem(DEVELOPER_MODE_KEY)==='true';fakeDropModeSelect.value=state.fakeDropMode;tuningToggle.checked=localStorage.getItem(FAKE_DROP_TUNING_VISIBLE_KEY)==='true'}catch(_){}
 genreAiEnabledToggle.checked=false;
 deepseekEnabledToggle.checked=false;
 multiTrackCompareToggle.checked=false;
@@ -511,8 +513,10 @@ function syncDeveloperControls(){
  multiTrackComparePanel.hidden=!(developerEnabled&&multiTrackCompareToggle.checked);
  analysisBoundaryPanel.hidden=!(developerEnabled&&analysisBoundaryToggle.checked);
  segmentStylePanel.hidden=!(developerEnabled&&segmentStyleToggle.checked);
- tuningOption.hidden=!developerEnabled||!experimentalToggle.checked;
- tuningDetails.hidden=!developerEnabled||!experimentalToggle.checked||!tuningToggle.checked;
+ const legacyExperimentalEnabled=(()=>{try{return localStorage.getItem(EXPERIMENTAL_FAKE_DROP_KEY)==='true'}catch(_){return false}})();
+ const showFakeDropTuning=developerEnabled&&state.fakeDropMode==='legacy'&&legacyExperimentalEnabled;
+ tuningOption.hidden=!showFakeDropTuning;
+ tuningDetails.hidden=!showFakeDropTuning||!tuningToggle.checked;
  if(tuningDetails.hidden)tuningDetails.open=false;
  if(!developerEnabled&&genreAiEnabledToggle.checked){
   genreAiEnabledToggle.checked=false;
@@ -531,7 +535,7 @@ function syncDeveloperControls(){
 function rebuildStructureForDeveloperMode(){
  if(!state.analysis?.frames?.length)return;
  try{
-  const edm=window.EDMStructure.analyze(state.analysis,state.fakeDropSettings);
+  const edm=window.EDMStructure.analyze(state.analysis,state.fakeDropSettings,state.fakeDropMode);
   state.analysis.structure=edm;
   state.analysis.segments=edm.segments||state.analysis.segments;
   if(window.SegmentStyle)state.analysis.segmentStyles=window.SegmentStyle.analyze(state.analysis.segments,edm,state.analysis);
@@ -555,7 +559,7 @@ deepseekEnabledToggle.addEventListener('change',()=>{
  if(!deepseekEnabledToggle.checked)cancelDeepSeekAnalysis();
  syncDeepSeekControls();
 });
-experimentalToggle.addEventListener('change',()=>{try{localStorage.setItem(EXPERIMENTAL_FAKE_DROP_KEY,String(experimentalToggle.checked))}catch(_){}syncDeveloperControls();if(state.analysis?.frames?.length){const edm=window.EDMStructure.analyze(state.analysis,state.fakeDropSettings);state.analysis.structure=edm;state.analysis.segments=edm.segments||state.analysis.segments;if(window.SegmentStyle)state.analysis.segmentStyles=window.SegmentStyle.analyze(state.analysis.segments,edm,state.analysis);renderResults(state.analysis)}});
+fakeDropModeSelect.addEventListener('change',()=>{const next=fakeDropModeSelect.value;state.fakeDropMode=['off','legacy','low-end-contrast'].includes(next)?next:'legacy';try{localStorage.setItem(FAKE_DROP_MODE_KEY,state.fakeDropMode)}catch(_){}syncDeveloperControls();rebuildStructureForDeveloperMode()});
 tuningToggle.addEventListener('change',()=>{try{localStorage.setItem(FAKE_DROP_TUNING_VISIBLE_KEY,String(tuningToggle.checked))}catch(_){}syncDeveloperControls()});
 audio.addEventListener('error',()=>{if(state.file&&audio.error)status('音频播放器暂时无法播放此文件（代码 '+audio.error.code+'），仍可尝试本地分析')});
 

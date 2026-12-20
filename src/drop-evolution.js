@@ -318,14 +318,14 @@
     return output;
   }
 
-  function analyze(frames, duration, bpm = 0) {
+  function analyze(frames, duration, bpm = 0, options = {}) {
     if (!Array.isArray(frames) || !(duration > 8)) return { entries: [], fakeouts: [], bins: [] };
     const step = 0.25;
     const bins = aggregate(frames, duration, step);
     const gradualEntries = detectDropEntries(bins, step, bpm);
     const abruptEntries = detectAbruptDropEntries(bins, step);
     const entries = mergeDropEntries(gradualEntries, abruptEntries);
-    const fakeouts = detectFakeoutChains(bins, entries, step, bpm);
+    const fakeouts = options.includeFakeouts === false ? [] : detectFakeoutChains(bins, entries, step, bpm);
     return {
       method: 'multi-resolution low-end trajectory + persistence + sequential tease/pullback matching',
       entries, fakeouts, bins,
