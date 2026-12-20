@@ -175,9 +175,28 @@
       for (const requestedLength of durationOptions) {
         const endIndex = startIndex + requestedLength;
         if (endIndex + 8 >= bins.length) continue;
-        const tease = average(bins, startIndex, endIndex);
-        if (tease.count < requestedLength * 0.75) continue;
-        if (tease.rms < globalMedianRms * 0.34) continue;
+        const rawTease = average(bins, startIndex, endIndex);
+        if (rawTease.count < requestedLength * 0.75) continue;
+
+        // Refine the beginning to the first real release after the Build-up.
+        // This prevents the last rising bars of the build from being swallowed
+        // into the Fake Drop interval. A level fall OR a low-end balance fall
+        // can establish the transition; high-mid impact is never required.
+        let refinedStartIndex = -1;
+        for (let probe = startIndex; probe < endIndex - 1; probe += 2) {
+          const transition = average(bins, probe, probe + 2);
+          const levelRelease = transition.rms <= build.lateRms * 0.92;
+          const lowShareRelease = transition.bassShare <= build.late.bassShare - 0.055;
+          const lowBodyRelease = transition.lowBody <= build.late.lowBody * 0.88;
+          if (levelRelease || lowShareRelease || lowBodyRelease) {
+            refinedStartIndex = probe;
+            break;
+          }
+        }
+        if (refinedStartIndex < 0) continue;
+
+        const tease = average(bins, refinedStartIndex, endIndex);
+        if (tease.count < 4 || tease.rms < globalMedianRms * 0.34) continue;
 
         const returnEvent = findSustainedReturn(
           bins, endIndex + 2, Math.min(bins.length - 16, endIndex + maxLead),
@@ -216,7 +235,7 @@
         );
         if (confidence < 0.52) continue;
 
-        const teaseStart = bins[startIndex].t;
+        const teaseStart = bins[refinedStartIndex].t;
         const collapseTime = bins[endIndex].t;
         const realDropStart = bins[returnEvent.index].t;
         const evidence = [
