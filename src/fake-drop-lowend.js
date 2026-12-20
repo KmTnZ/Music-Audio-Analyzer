@@ -94,6 +94,22 @@
     return consistent / (values.length - 1);
   }
 
+  // Distinguish a gradual Build-up from a single abrupt spectral jump at the
+  // release. Stable bins are tolerated, but isolated changes do not count as
+  // progressive motion.
+  function progressionDensity(values, direction, threshold = 0.004) {
+    if (values.length < 3) return 0;
+    let progressing = 0;
+    for (let i = 1; i < values.length; i++) {
+      const previous = Math.max(1e-5, values[i - 1]), current = values[i];
+      const moved = direction > 0
+        ? current >= previous * (1 + threshold)
+        : current <= previous * (1 - threshold);
+      if (moved) progressing++;
+    }
+    return progressing / (values.length - 1);
+  }
+
   function buildEvidence(bins, startIndex) {
     const early = average(bins, startIndex - 24, startIndex - 14);
     const late = average(bins, startIndex - 10, startIndex - 1);
@@ -114,10 +130,16 @@
     const energyConsistency = directionalConsistency(energyValues, energyDirection);
     const pulseConsistency = directionalConsistency(pulseValues, pulseDirection);
     const centroidConsistency = directionalConsistency(centroidValues, centroidDirection);
+    const energyProgression = progressionDensity(energyValues, energyDirection, 0.004);
+    const pulseProgression = progressionDensity(pulseValues, pulseDirection, 0.004);
+    const centroidProgression = progressionDensity(centroidValues, centroidDirection, 0.004);
 
-    const energyScore = clamp((energyRise - 1.04) / 0.42) * (0.70 + 0.30 * energyConsistency);
-    const pulseScore = clamp((pulseRise - 1.08) / 0.80) * (0.70 + 0.30 * pulseConsistency);
-    const centroidScore = clamp((centroidOctaves - 0.055) / 0.30) * (0.65 + 0.35 * centroidConsistency);
+    const energyScore = clamp((energyRise - 1.04) / 0.42) *
+      (0.70 + 0.30 * energyConsistency) * clamp((energyProgression - 0.06) / 0.24);
+    const pulseScore = clamp((pulseRise - 1.08) / 0.80) *
+      (0.70 + 0.30 * pulseConsistency) * clamp((pulseProgression - 0.06) / 0.24);
+    const centroidScore = clamp((centroidOctaves - 0.055) / 0.30) *
+      (0.65 + 0.35 * centroidConsistency) * clamp((centroidProgression - 0.06) / 0.24);
     const score = Math.max(energyScore, pulseScore, centroidScore);
 
     return {
