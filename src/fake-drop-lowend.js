@@ -191,7 +191,10 @@
         const bassShareGap = real.bassShare - tease.bassShare;
         const relativeToBuild = ratio(tease.rms, build.lateRms);
 
-        const overallWeaker = levelRatio <= 0.91 || relativeToBuild <= 0.90;
+        // A section that is still rising in level is normally the tail of the Build-up,
+        // not the Fake Drop. A quieter release should fall below the recent build peak;
+        // a similarly loud release can still qualify through a clear low-end deficit.
+        const overallWeaker = relativeToBuild <= 0.96 || (levelRatio <= 0.91 && relativeToBuild <= 1.02);
         const lowEndThinner = lowRatio <= 0.84 || bassShareGap >= 0.055;
         if (!overallWeaker && !lowEndThinner) continue;
 
